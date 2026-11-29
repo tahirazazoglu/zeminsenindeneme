@@ -40,6 +40,7 @@ type Props = {
   composer: ComposerState
   setComposer: (state: ComposerState) => void
   openFacilities: () => void
+  openMap: (facilityId: string) => void
   apply: (listing: Listing) => void
   decide: (id: string, accepted: boolean) => Promise<boolean>
   publish: (payload: Operations['create_listing']) => Promise<boolean>
@@ -123,7 +124,7 @@ function ListingComposer({ reservation, busy, close, publish }: {
   </View>
 }
 
-export function CampusNetwork({ renderHeader, client, inbox, scrollToTop, facilityFilter, sharedId, closeSharedListing, demoMode, facilities, preferredSports, clearFacilityFilter, openWallet, listings, applications, upcoming, now, balance, busy, section, setSection, composer, setComposer, openFacilities, apply, decide, publish }: Props) {
+export function CampusNetwork({ renderHeader, client, inbox, scrollToTop, facilityFilter, sharedId, closeSharedListing, demoMode, facilities, preferredSports, clearFacilityFilter, openWallet, listings, applications, upcoming, now, balance, busy, section, setSection, composer, setComposer, openFacilities, openMap, apply, decide, publish }: Props) {
   const [conversation, setConversation] = useState<string>()
   function openConversation(id: string) {
     setConversation(id)
@@ -158,9 +159,9 @@ export function CampusNetwork({ renderHeader, client, inbox, scrollToTop, facili
   })
   // The dashboard supplies chronological order. Put past decisions at the end.
   const active = visible.filter(open)
-  const sports = new Map(facilities.map(facility => [facility.id, preferredSport(facility.sport)]))
+  const facilitiesById = new Map(facilities.map(facility => [facility.id, facility]))
   const preferences = new Set<string>(preferredSports)
-  const matches = (listing: Listing) => preferences.has(sports.get(listing.facility_id) ?? '')
+  const matches = (listing: Listing) => preferences.has(preferredSport(facilitiesById.get(listing.facility_id)?.sport) ?? '')
   const personalized = section === 'Keşfet' && !facilityFilter && active.some(matches)
   if (personalized) active.sort((a, b) => Number(matches(b)) - Number(matches(a)) || Date.parse(a.starts_at) - Date.parse(b.starts_at))
   const ordered = [...active, ...visible.filter(item => !open(item))]
@@ -252,6 +253,7 @@ export function CampusNetwork({ renderHeader, client, inbox, scrollToTop, facili
       const incoming = requestsByListing.get(item.id) ?? []
       const isOpen = open(item)
       const remaining = Math.max(0, item.capacity - item.filled)
+      const mapKey = facilitiesById.get(item.facility_id)?.campus_map_key
       return <View key={item.id} style={styles.listingGroup}>
         {index === firstPast && <Text accessibilityRole="header" style={styles.historyTitle}>
           {section === 'İlanlarım' ? 'Geçmiş ilanlar' : 'Geçmiş etkinlikler'}
@@ -274,6 +276,7 @@ export function CampusNetwork({ renderHeader, client, inbox, scrollToTop, facili
             </View>
             {!item.mine && !request && isOpen && remaining > 0 && <Button label="Başvur"
               disabled={busy || balance < item.price} onPress={() => apply(item)} />}
+            {mapKey && <IconButton icon="map-pin" label={`${item.facility_name} haritada gör`} onPress={() => openMap(mapKey)} />}
             {isOpen && (!demoMode || !item.mine) && <ListingShare id={item.id} facility={item.facility_name} />}
           </View>
           {!item.mine && !request && isOpen && remaining > 0 && balance < item.price && (

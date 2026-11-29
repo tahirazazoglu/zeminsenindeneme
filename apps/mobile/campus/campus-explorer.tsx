@@ -71,6 +71,7 @@ type CampusExplorerProps = {
   partners?: CampusPartner[]
   onOpenOffer?: (id: string) => void
   onOpenListings?: () => void
+  onReturnToListing?: () => void
   onOpenFacilityListings?: (facilityId: string) => void
   teamUnread?: number
   onOpenBooking?: (facilityId?: string) => void
@@ -79,7 +80,7 @@ type CampusExplorerProps = {
   account?: React.ReactNode
 }
 
-export default function CampusExplorer({ active = true, facilityId, bookingLinks, nextAvailable, focusRequest, offers = noOffers, partners = noPartners, onOpenOffer, onOpenListings, onOpenFacilityListings, onOpenBooking, onSignIn, signInLabel = 'Giriş yap', account, teamUnread }: CampusExplorerProps) {
+export default function CampusExplorer({ active = true, facilityId, bookingLinks, nextAvailable, focusRequest, offers = noOffers, partners = noPartners, onOpenOffer, onOpenListings, onReturnToListing, onOpenFacilityListings, onOpenBooking, onSignIn, signInLabel = 'Giriş yap', account, teamUnread }: CampusExplorerProps) {
   const linkedFacility = campusFacilities.find(place => place.id === facilityId) ?? null
   const { fontScale } = useWindowDimensions()
   const gridFilters = fontScale < 1.55
@@ -190,12 +191,17 @@ export default function CampusExplorer({ active = true, facilityId, bookingLinks
   }, [requestCamera])
 
   const dismissContext = useCallback(() => {
-    if (!active || (!panel && !selected && !selectedPartner)) return false
+    if (!active) return false
+    if (!panel && !selected && !selectedPartner) {
+      if (!onReturnToListing) return false
+      onReturnToListing()
+      return true
+    }
     Keyboard.dismiss()
     if (panel) setPanel(null)
     else clearSelection()
     return true
-  }, [active, panel, selected, selectedPartner, clearSelection])
+  }, [active, panel, selected, selectedPartner, clearSelection, onReturnToListing])
 
   useEffect(() => {
     if (Platform.OS === 'web') {
@@ -366,8 +372,10 @@ export default function CampusExplorer({ active = true, facilityId, bookingLinks
     <KeyboardAvoidingView style={styles.workspace} pointerEvents="box-none" behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <View style={styles.header} onLayout={event => setHeaderHeight(Math.round(event.nativeEvent.layout.height))}>
         <View style={styles.titleRow}>
-          {!onOpenListings && <Pressable accessibilityRole="button" accessibilityLabel="Zemin Senin’e dön"
-            onPress={() => router.canGoBack() ? router.back() : router.replace('/')} style={styles.back}>
+          {(onReturnToListing || !onOpenListings) && <Pressable accessibilityRole="button"
+            accessibilityLabel={onReturnToListing ? 'İlana dön' : 'Zemin Senin’e dön'}
+            onPress={onReturnToListing ?? (() => router.canGoBack() ? router.back() : router.replace('/'))}
+            style={({ pressed }) => [styles.back, pressed && styles.pressed]}>
             <Feather name="arrow-left" size={20} color={color.ink} aria-hidden />
           </Pressable>}
           <Text accessibilityRole="header" maxFontSizeMultiplier={1.65} style={styles.title}>Çiftlikköy Kampüsü</Text>

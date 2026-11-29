@@ -147,6 +147,7 @@ try {
   await listingBack.waitFor()
   await page.setViewportSize({ width: 320, height: 760 })
   const shareListing = page.getByRole('button', { name: tennis.name + ' ilanını paylaş', exact: true })
+  assert.equal(await page.getByRole('button', { name: tennis.name + ' haritada gör', exact: true }).count(), 0)
   const shareBounds = await shareListing.boundingBox()
   assert.ok(shareBounds?.width >= 44 && shareBounds.height >= 44)
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
@@ -166,6 +167,33 @@ try {
   const order = await page.getByText(/^QA (erken|sonraki)/).allTextContents()
   assert.deepEqual(order, ['QA sonraki tenis', 'QA erken halı saha'])
   assert.equal(await page.getByRole('button', { name: 'İlan aç', exact: true }).textContent().then(text => text.includes('İlan aç')), false)
+
+  const mapped = await context.newPage()
+  await mapped.setViewportSize({ width: 320, height: 760 })
+  await mapped.route('**/rpc/pilot_dashboard', async route => {
+    const response = await route.fetch()
+    const dashboard = await response.json()
+    dashboard.facilities.find(facility => facility.id === fixtures[0].facility).campus_map_key = 'vadi-football'
+    await route.fulfill({ response, json: dashboard })
+  })
+  const mappedUrl = new URL('/?ilan=' + fixtures[0].listingId, base).href
+  await mapped.goto(mappedUrl)
+  const pin = mapped.getByRole('button', { name: fixtures[0].name + ' haritada gör', exact: true })
+  await pin.click()
+  await mapped.frameLocator('iframe').getByRole('button', { name: 'Vadi Halı Saha', exact: true })
+    .and(mapped.frameLocator('iframe').locator('[aria-pressed="true"]')).waitFor()
+  const mappedNav = mapped.getByRole('tablist', { name: 'Öğrenci menüsü' })
+  await mappedNav.getByRole('tab', { name: 'Harita', exact: true }).and(mapped.locator('[aria-selected="true"]')).waitFor()
+  if (process.env.LISTING_MAP_SCREENSHOT) await mapped.screenshot({ path: process.env.LISTING_MAP_SCREENSHOT })
+  await mapped.getByRole('button', { name: 'İlana dön', exact: true }).click()
+  await pin.waitFor()
+  assert.equal(mapped.url(), mappedUrl)
+  await pin.click()
+  await mappedNav.getByRole('tab', { name: /^Kampüs Ağı/ }).click()
+  await pin.waitFor()
+  assert.equal(mapped.url(), mappedUrl)
+  await mapped.close()
+
   await facilities.click()
   await page.getByRole('button', { name: 'Tüm rezervasyon tesislerini gör', exact: true }).click()
   await page.getByRole('radio', { name: 'QA Tenis Kortu', exact: true }).click()
@@ -377,7 +405,7 @@ try {
   await publicMap.getByRole('link', { name: 'Pilot rezervasyonu', exact: true }).click()
   await publicMap.getByRole('heading', { name: 'Giriş yap', exact: true }).waitFor()
   assert.match(new URL(publicMap.url()).search, /facility=10000000-0000-4000-8000-000000000002/)
-  console.log('Tarayıcı testi geçti: ilan paylaşımı, spor sıralaması, gerçek iptal, okunmamış bildirim, doğru saat seçimi, Vadi tenis harita bağlantısı, misafir rehberi ve erişilebilirlik.')
+  console.log('Tarayıcı testi geçti: ilan paylaşımı ve harita geçişi, spor sıralaması, gerçek iptal, okunmamış bildirim, doğru saat seçimi, Vadi tenis harita bağlantısı, misafir rehberi ve erişilebilirlik.')
 } finally {
   if (browser) await browser.close()
   if (populated) {

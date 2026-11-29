@@ -52,6 +52,13 @@ export default function StudentApp() {
   const requestedListing = Array.isArray(ilan) ? ilan[0] : ilan
   const { member, email, data, error, busy, authenticate, refresh, act, signOut } = usePilot(client, createStudentRequestId)
   const [tab, setTab] = useState<StudentPage>('Harita')
+  const [listingMapOpen, setListingMapOpen] = useState(false)
+  const mapFromListing = listingMapOpen && tab === 'Harita'
+  const contentTab = mapFromListing ? 'Kampüs Ağı' : tab
+  const closeSharedListing = useCallback(() => {
+    setListingMapOpen(false)
+    if (requestedListing) router.setParams({ ilan: undefined })
+  }, [requestedListing])
   const navigationKeys = useTabKeyboard(tab)
   const [facilitySport, setFacilitySport] = useState<Sport>()
   const [facilityView, setFacilityView] = useState<FacilityView>()
@@ -121,6 +128,7 @@ export default function StudentApp() {
 
   useEffect(() => {
     if (!requestedListing || !studentReady) return
+    setListingMapOpen(false)
     setNetworkFacility(undefined)
     setNetworkSection('Keşfet')
     setComposer(null)
@@ -133,6 +141,7 @@ export default function StudentApp() {
     if (!requestedFacility) bookingRequest.current = null
     else if (!requestedListing && data?.profile.role === 'student' && bookingRequest.current !== requestedFacility) {
       bookingRequest.current = requestedFacility
+      setListingMapOpen(false)
       if (data.facilities.some(facility => facility.id === requestedFacility)) {
         booking.selectFacility(requestedFacility)
         setBookingUnavailable(false)
@@ -150,6 +159,7 @@ export default function StudentApp() {
       setProfileExit(undefined)
       closeWallet()
       setNetworkFacility(undefined)
+      setListingMapOpen(false)
       setUpdatedProfile(undefined)
       setConfirmation(null)
       setComposer(null)
@@ -183,7 +193,7 @@ export default function StudentApp() {
     return () => subscription.remove()
   }, [refresh])
 
-  useEffect(() => { scroll.current?.scrollTo({ y: 0, animated: false }) }, [tab])
+  useEffect(() => { scroll.current?.scrollTo({ y: 0, animated: false }) }, [contentTab])
   useEffect(() => {
     if (tab === 'Fırsatlar') setOffersVisited(true)
   }, [tab])
@@ -266,6 +276,7 @@ export default function StudentApp() {
     guardProfileExit(() => {
       closeProfile()
       closeWallet()
+      closeSharedListing()
       setFacilityView('Rezervasyon')
       setTab('Tesisler')
       setBookingUnavailable(false)
@@ -276,7 +287,7 @@ export default function StudentApp() {
         ? 'Bu saat yeniden dolmuş. Zil simgesiyle tekrar takip edebilirsin.' : '')
       void slotAlerts.markRead(id)
     })
-  }, [refresh, guardProfileExit, closeProfile, closeWallet, booking.selectExactSlot, resetBooking, slotAlerts.markRead])
+  }, [refresh, guardProfileExit, closeProfile, closeWallet, closeSharedListing, booking.selectExactSlot, resetBooking, slotAlerts.markRead])
 
   useEffect(() => listenForSlotAlert(setPushSlot), [])
 
@@ -379,19 +390,25 @@ export default function StudentApp() {
     setTab(page)
   }
 
-  function closeSharedListing() {
-    if (requestedListing) router.setParams({ ilan: undefined })
-  }
-
   function openFacilityMap(facilityId: string) {
     setMapFocus({ facilityId })
     setTab('Harita')
   }
 
+  function openListingMap(facilityId: string) {
+    setListingMapOpen(true)
+    openFacilityMap(facilityId)
+  }
+
+  const returnToListing = useCallback(() => {
+    setListingMapOpen(false)
+    setTab('Kampüs Ağı')
+  }, [])
+
   function openOffer(id: string) {
     if (offerFeed.offers.some(offer => offer.id === id)) trackOffer(id, 'view')
     setOfferSelection(previous => ({ id, version: (previous?.version ?? 0) + 1 }))
-    setTab('Fırsatlar')
+    openStudentPage('Fırsatlar')
   }
 
   useEffect(() => listenForOfferReminder((owner, offerId) => setNotificationTarget({ owner, offerId })), [])
@@ -402,10 +419,11 @@ export default function StudentApp() {
     if (member === notificationTarget.owner && offerFeed.offers.some(offer => offer.id === notificationTarget.offerId)) {
       setProfileOpen(false)
       closeWallet()
+      closeSharedListing()
       setOfferSelection(previous => ({ id: notificationTarget.offerId, version: (previous?.version ?? 0) + 1 }))
       setTab('Fırsatlar')
     }
-  }, [notificationTarget, member, offerFeed.status, offerFeed.offers, closeWallet])
+  }, [notificationTarget, member, offerFeed.status, offerFeed.offers, closeWallet, closeSharedListing])
 
   function signInForOffer(id?: string, saved?: boolean) {
     setOfferSelection(previous => ({ id, saved, version: (previous?.version ?? 0) + 1 }))
@@ -431,8 +449,11 @@ export default function StudentApp() {
   }
 
   function openBooking(facilityId?: string) {
-    if (facilityId) router.setParams({ facility: facilityId })
-    else changeFacilityView('Rezervasyon')
+    if (facilityId) router.setParams({ facility: facilityId, ilan: undefined })
+    else {
+      closeSharedListing()
+      changeFacilityView('Rezervasyon')
+    }
   }
 
   const upcoming = data?.reservations
@@ -471,7 +492,8 @@ export default function StudentApp() {
             partners={offerFeed.partners}
             onOpenOffer={openOffer}
             teamUnread={teamInbox.unread}
-            onOpenListings={() => openNetwork('Keşfet')}
+            onOpenListings={mapFromListing ? returnToListing : () => openNetwork('Keşfet')}
+            onReturnToListing={mapFromListing ? returnToListing : undefined}
             onOpenFacilityListings={id => openNetwork('Keşfet', id)}
             onOpenBooking={openBooking}
             account={profileButton || undefined}
@@ -506,7 +528,8 @@ export default function StudentApp() {
           </Suspense>
         </RefreshableScroll>
       </View>}
-      {!showingDirectory && (!showStudentNav || (tab !== 'Harita' && tab !== 'Fırsatlar')) && <View style={styles.shell}>
+      {!showingDirectory && (!showStudentNav || (contentTab !== 'Harita' && contentTab !== 'Fırsatlar')) &&
+        <View style={[styles.shell, mapFromListing && styles.hidden]}>
         <RefreshableScroll onRefresh={refreshStudentPage} refreshDisabled={busy || !!confirmation} role="main" ref={scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           {member && (!data || !showStudentNav) && profileButton}
           {error !== '' && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
@@ -516,7 +539,7 @@ export default function StudentApp() {
             : !data ? <Card><Text style={styles.body}>Pilot verileri yükleniyor.</Text><Button secondary label="Yenile" onPress={() => void refresh()} /></Card>
             : data.profile.role !== 'student' ? <Card><Text style={styles.title}>Görevli hesabı</Text><Text style={styles.body}>Tesisleri yönetmek için görevli web panelini açın.</Text></Card>
             : <>
-              {tab !== 'Kampüs Ağı' && <View style={styles.toolbar}>
+              {contentTab !== 'Kampüs Ağı' && <View style={styles.toolbar}>
                 <Text accessibilityRole="header" maxFontSizeMultiplier={1.65} style={styles.pageTitle}>{tab}</Text>
                 {profileButton}
               </View>}
@@ -589,7 +612,7 @@ export default function StudentApp() {
                 createListing={item => { setNetworkFacility(undefined); setComposer(item); setTab('Kampüs Ağı') }}
                 openListings={() => openNetwork('İlanlarım')} cancel={reviewCancellation} />}
 
-              {tab === 'Kampüs Ağı' && client && <CampusNetwork renderHeader={create => <View style={styles.toolbar}>
+              {contentTab === 'Kampüs Ağı' && client && <CampusNetwork renderHeader={create => <View style={styles.toolbar}>
                 <Text accessibilityRole="header" maxFontSizeMultiplier={1.65} style={styles.pageTitle}>Kampüs Ağı</Text>
                 <View style={styles.toolbarActions}>
                   {create && <IconButton icon="plus" label="İlan aç" onPress={create} disabled={busy || !!confirmation} tinted />}
@@ -603,7 +626,7 @@ export default function StudentApp() {
                 listings={data.listings} applications={data.applications}
                 upcoming={upcoming} now={now} balance={data.balance} busy={busy || !!confirmation}
                 section={networkSection} setSection={setNetworkSection} composer={composer} setComposer={setComposer} openFacilities={() => { setComposer(null); openBooking() }}
-                apply={reviewApplication}
+                apply={reviewApplication} openMap={openListingMap}
                 decide={(id, accepted) => act('decide', { id, accepted })}
                 publish={payload => act('create_listing', payload)} />}
 
@@ -667,7 +690,8 @@ export default function StudentApp() {
                 setAlertFocus(undefined)
                 if (member && slotAlerts.unread) setFacilityView('Rezervasyon')
               }
-              if (label === 'Kampüs Ağı' && tab !== label) openNetwork('Keşfet')
+              if (label === 'Kampüs Ağı' && mapFromListing) returnToListing()
+              else if (label === 'Kampüs Ağı' && tab !== label) openNetwork('Keşfet')
               else openStudentPage(label)
               setConfirmation(null)
               setComposer(null)
