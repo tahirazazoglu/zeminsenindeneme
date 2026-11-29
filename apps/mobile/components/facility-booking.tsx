@@ -66,7 +66,8 @@ export function useBookingSelection(facilities: Facility[], slots: Slot[], now: 
     setSlotId(id)
   }
 
-  return { facility, nextAvailable, days, currentDay, daySlots, selected, selectFacility, selectDay, selectSlot, selectExactSlot, reset }
+  return { facility, nextAvailable, days, currentDay, daySlots, selected, selectFacility, selectDay, selectSlot, selectExactSlot,
+    clearSlot: () => setSlotId(undefined), reset }
 }
 
 type Selection = ReturnType<typeof useBookingSelection>

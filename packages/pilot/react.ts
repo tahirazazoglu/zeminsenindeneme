@@ -73,7 +73,11 @@ export function usePilot(client: SupabaseClient | null, requestId: () => string)
     }
   }
 
-  async function act<K extends keyof Operations>(operation: K, payload: Operations[K]) {
+  async function act<K extends keyof Operations>(
+    operation: K,
+    payload: Operations[K],
+    recover?: (reason: string) => boolean | Promise<boolean>,
+  ) {
     if (!client || !member || running.current) return false
     running.current = true
     setBusy(true)
@@ -87,6 +91,7 @@ export function usePilot(client: SupabaseClient | null, requestId: () => string)
         const message = messages[failure.message]
           ?? (failure.code === '23505' ? messages.ALREADY_EXISTS : /^(22|23)/.test(failure.code ?? '') ? messages.INVALID_INPUT : null)
         if (message) retry.current.delete(key)
+        if (recover && await recover(failure.message)) return false
         setError(message ?? 'İşlem sonucu alınamadı. Aynı işlemi yeniden deneyin.')
         return false
       }

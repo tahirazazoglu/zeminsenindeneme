@@ -6,6 +6,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState, type Componen
 import { dateTime, endOfSlot, timeLabel, money, type Facility, type Listing, type Reservation, type Slot, type StudentDetails } from '@zemin/pilot'
 import { usePilot } from '@zemin/pilot/react'
 import { BookingDock, FacilityBooking, useBookingSelection } from '../components/facility-booking'
+import { nearestAvailableSlots, ReservationAlternatives, type AlternativeStatus } from '../components/reservation-alternatives'
 import { SlotAlertPanel } from '../components/slot-alert-panel'
 import { useSlotAlerts } from '../components/use-slot-alerts'
 import { changeSlotPush, listenForSlotAlert, slotPushAvailable } from '../components/slot-push'
@@ -36,6 +37,8 @@ const facilityViews = ['Rezervasyon', 'Kampüs rehberi'] as const
 type FacilityView = typeof facilityViews[number]
 const CampusFacilityDirectory = lazy(() => import('../components/campus-facility-directory'))
 const CampusExplorer = lazy(() => import('../campus/campus-explorer'))
+type ActionConfirmation = { title?: string; label: string; actionLabel?: string; details?: { label: string; value: string }[]; run: () => Promise<boolean> }
+type BookingRecovery = { slot: Slot; reason: 'SLOT_TAKEN' | 'INVALID_SLOT'; status: AlternativeStatus }
 const tabIcons = {
   Tesisler: 'map-pin',
   Rezervasyonlar: 'calendar',
@@ -98,7 +101,7 @@ export default function StudentApp() {
   const offerScrollVersion = useRef(offerSelection?.version)
   const [signInTarget, setSignInTarget] = useState<StudentPage | null>(null)
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null)
-  const [confirmation, setConfirmation] = useState<{ title?: string; label: string; actionLabel?: string; details?: { label: string; value: string }[]; run: () => Promise<boolean> } | null>(null)
+  const [confirmation, setConfirmation] = useState<ActionConfirmation | BookingRecovery | null>(null)
   const [networkFacility, setNetworkFacility] = useState<string>()
   const [networkSection, setNetworkSection] = useState<NetworkSection>('Keşfet')
   const [composer, setComposer] = useState<Reservation | 'picker' | null>(null)
@@ -297,6 +300,20 @@ export default function StudentApp() {
     })
   }
 
+  async function loadAlternatives(slot: Slot, reason: BookingRecovery['reason']) {
+    const pending: BookingRecovery = { slot, reason, status: 'loading' }
+    setConfirmation(pending)
+    void slotAlerts.refresh().catch(() => {})
+    let status: AlternativeStatus = 'error'
+    try {
+      if (await refresh()) status = 'ready'
+    } catch {
+      // The recovery sheet offers a retry without exposing a stale schedule.
+    } finally {
+      setConfirmation(current => current === pending ? { ...pending, status } : current)
+    }
+  }
+
   function reviewReservation(slot: Slot, facility: Facility) {
     const deadline = cancellationDeadline(slot.starts_at, facility.cancel_minutes)
     setConfirmation({
@@ -308,7 +325,13 @@ export default function StudentApp() {
         { label: 'İptal sınırı', value: Date.parse(deadline) > Date.now() ? dateTime(deadline) : 'İptal süresi geçti' },
       ],
       run: async () => {
-        const success = await act('reserve', { id: slot.id, price: slot.price })
+        const success = await act('reserve', { id: slot.id, price: slot.price }, async reason => {
+          if (reason !== 'SLOT_TAKEN' && reason !== 'INVALID_SLOT') return false
+          booking.clearSlot()
+          setAlertFocus(undefined)
+          await loadAlternatives(slot, reason)
+          return true
+        })
         if (success) setTab('Rezervasyonlar')
         return success
       },
@@ -484,18 +507,43 @@ export default function StudentApp() {
                 <View style={styles.overlay}>
                   <SafeAreaView edges={['bottom']} accessibilityViewIsModal style={styles.dialog}>
                     <ScrollView bounces={false} contentContainerStyle={styles.dialogContent}>
-                      <Text accessibilityRole="header" style={styles.dialogTitle}>{confirmation.title ?? 'İşlemi onayla'}</Text>
-                      <Text style={styles.body}>{confirmation.label}</Text>
-                      {confirmation.details?.map(detail => <View key={detail.label} style={styles.detail}>
-                        <Text style={styles.small}>{detail.label}</Text>
-                        <Text style={styles.detailValue}>{detail.value}</Text>
-                      </View>)}
-                      {error !== '' && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
-                      <View style={styles.dialogActions}>
-                        <Button label={confirmation.actionLabel ?? 'Onayla'} disabled={busy}
-                          onPress={() => void confirmation.run().then(ok => { if (ok) setConfirmation(null) })} />
-                        <Button label="Vazgeç" secondary disabled={busy} onPress={() => setConfirmation(null)} />
-                      </View>
+                      {'slot' in confirmation ? <>
+                        <Text accessibilityRole="header" style={styles.dialogTitle}>
+                          {confirmation.reason === 'SLOT_TAKEN' ? 'Bu saat doldu' : 'Bu saat artık açık değil'}
+                        </Text>
+                        <Text style={styles.body}>{confirmation.slot.facility_name}</Text>
+                        <ReservationAlternatives
+                          slots={confirmation.status === 'ready' ? nearestAvailableSlots(data.slots, confirmation.slot, now) : []}
+                          status={confirmation.status} busy={busy}
+                          choose={slot => {
+                            const facility = data.facilities.find(item => item.id === slot.facility)
+                            if (!facility || Date.parse(slot.starts_at) <= Date.now()) {
+                              void loadAlternatives(confirmation.slot, confirmation.reason)
+                              return
+                            }
+                            booking.selectExactSlot(slot)
+                            setAlertFocus({ id: slot.id })
+                            reviewReservation(slot, facility)
+                          }}
+                          reload={() => void loadAlternatives(confirmation.slot, confirmation.reason)}
+                          close={() => setConfirmation(null)}
+                        />
+                      </> : <>
+                        <Text accessibilityRole="header" style={styles.dialogTitle}>{confirmation.title ?? 'İşlemi onayla'}</Text>
+                        <Text style={styles.body}>{confirmation.label}</Text>
+                        {confirmation.details?.map(detail => <View key={detail.label} style={styles.detail}>
+                          <Text style={styles.small}>{detail.label}</Text>
+                          <Text style={styles.detailValue}>{detail.value}</Text>
+                        </View>)}
+                        {error !== '' && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
+                        <View style={styles.dialogActions}>
+                          <Button label={confirmation.actionLabel ?? 'Onayla'} disabled={busy}
+                            onPress={() => void confirmation.run().then(ok => {
+                              if (ok) setConfirmation(current => current === confirmation ? null : current)
+                            })} />
+                          <Button label="Vazgeç" secondary disabled={busy} onPress={() => setConfirmation(null)} />
+                        </View>
+                      </>}
                     </ScrollView>
                   </SafeAreaView>
                 </View>

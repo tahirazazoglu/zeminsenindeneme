@@ -15,6 +15,7 @@ const fixtures = [
   { facility: randomUUID(), slot: randomUUID(), name: 'QA Halı Saha', sport: 'Halı saha', listing: 'QA erken halı saha', after: 30 },
   { facility: randomUUID(), slot: randomUUID(), name: 'QA Tenis Kortu', sport: 'Tenis', listing: 'QA sonraki tenis', after: 55 },
 ]
+const alternatives = [2, -1, 1, 4].map(offset => ({ id: randomUUID(), offset, startsAt: null }))
 const mail = async path => (await fetch(inbox + path)).json()
 const duration = new Intl.DateTimeFormat('tr-TR', { timeZone: 'Europe/Istanbul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 
@@ -171,8 +172,46 @@ try {
     check()
   }))
   if (process.env.SLOT_ALERT_SCREENSHOT) await page.screenshot({ path: process.env.SLOT_ALERT_SCREENSHOT })
+  await page.setViewportSize({ width: 320, height: 760 })
+  await page.getByRole('button', { name: 'Rezervasyonu incele', exact: true }).click()
+  for (const option of alternatives) {
+    option.startsAt = (await db.query(`insert into pilot.slots(id,facility,starts_at)
+      values ($1,$2,$3::timestamptz+$4 * interval '1 hour') returning starts_at`,
+    [option.id, tennis.facility, tennis.startsAt, option.offset])).rows[0].starts_at
+  }
+  await actingAs(owner.id, 'reserve', { id: tennis.slot, price: 500 })
+  await page.route('**/rest/v1/rpc/pilot_dashboard', route => route.fulfill({
+    status: 400, json: { message: 'Demo yenileme kesintisi' },
+  }), { times: 1 })
+  await page.getByRole('button', { name: 'Rezervasyonu onayla', exact: true }).click()
+  await page.getByRole('heading', { name: 'Bu saat doldu', exact: true }).waitFor()
+  const nearby = page.getByRole('group', { name: 'Yakın boş saatler', exact: true }).getByRole('button')
+  await page.getByText('Boş saatler yüklenemedi.', { exact: true }).waitFor()
+  assert.equal(await nearby.count(), 0)
+  await page.getByRole('button', { name: 'Tekrar dene', exact: true }).click()
+  await nearby.first().waitFor()
+  const labels = await nearby.evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label')))
+  const expectedAlternatives = [-1, 1, 2].map(offset => alternatives.find(option => option.offset === offset))
+  assert.equal(labels.length, expectedAlternatives.length)
+  expectedAlternatives.forEach((option, index) => assert.ok(labels[index].includes(duration.format(option.startsAt))))
+  if (process.env.BOOKING_RECOVERY_SCREENSHOT) await page.screenshot({ path: process.env.BOOKING_RECOVERY_SCREENSHOT })
+  const replacement = expectedAlternatives[0]
+  const confirm = page.getByRole('button', { name: 'Rezervasyonu onayla', exact: true })
+  await nearby.first().click()
+  await confirm.waitFor()
+  const studentReservations = async () => (await db.query(
+    'select id from pilot.reservations where student=$1 and slot=$2', [viewer, replacement.id],
+  )).rows
+  assert.deepEqual(await studentReservations(), [])
+  await confirm.click()
+  await page.getByRole('heading', { name: 'Rezervasyonlar', exact: true }).waitFor()
+  assert.equal((await studentReservations()).length, 1)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await facilities.click()
+  const vadiTennis = page.getByRole('radio', { name: 'Vadi Tenis Kortları', exact: true })
+  if (!await vadiTennis.count()) await page.getByRole('button', { name: 'Tüm rezervasyon tesislerini gör', exact: true }).click()
   const map = nav.getByRole('tab', { name: 'Harita', exact: true })
-  await page.getByRole('radio', { name: 'Vadi Tenis Kortları', exact: true }).click()
+  await vadiTennis.click()
   await page.getByRole('button', { name: 'Konumu gör', exact: true }).click()
   const frame = page.frameLocator('iframe')
   const marker = frame.getByRole('button', { name: 'Vadi Tenis Kortları', exact: true }).and(frame.locator('[aria-pressed="true"]'))
@@ -297,6 +336,15 @@ try {
   if (populated) {
     await db.query('begin')
     try {
+      const { rows: extraReservations } = await db.query(
+        'select id from pilot.reservations where slot=any($1::uuid[]) and id is distinct from $2::uuid',
+        [[fixtures[1].slot, ...alternatives.map(option => option.id)], fixtures[1].reservation ?? null],
+      )
+      for (const { id } of extraReservations) {
+        await db.query('delete from pilot.ledger where reference=$1', [id])
+        await db.query('delete from pilot.reservations where id=$1', [id])
+      }
+      await db.query('delete from pilot.slots where id=any($1::uuid[])', [alternatives.map(option => option.id)])
       for (const item of fixtures) {
         await db.query('delete from pilot.ledger where reference=$1', [item.reservation ?? null])
         await db.query('delete from pilot.listings where id=$1', [item.listingId ?? null])
