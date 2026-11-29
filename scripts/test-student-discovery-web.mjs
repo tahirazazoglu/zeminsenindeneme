@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
 import { Client } from 'pg'
 import { chromium } from 'playwright'
 import axe from 'axe-core'
@@ -206,6 +207,18 @@ try {
   await confirm.click()
   await page.getByRole('heading', { name: 'Rezervasyonlar', exact: true }).waitFor()
   assert.equal((await studentReservations()).length, 1)
+  const ticket = page.getByRole('heading', { name: tennis.name, exact: true }).locator('xpath=../..')
+  const calendarDownload = page.waitForEvent('download')
+  await ticket.getByRole('button', { name: 'Takvime ekle', exact: true }).click()
+  const calendarFile = await calendarDownload
+  assert.equal(calendarFile.suggestedFilename(), 'zemin-senin-rezervasyon.ics')
+  const calendar = (await readFile(await calendarFile.path(), 'utf8')).replace(/\r\n /g, '')
+  const stamp = value => new Date(value).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')
+  assert.ok(calendar.includes('DTSTART:' + stamp(replacement.startsAt) + '\r\n'))
+  assert.ok(calendar.includes('DTEND:' + stamp(Date.parse(replacement.startsAt) + 3_600_000) + '\r\n'))
+  assert.ok(calendar.includes('LOCATION:' + tennis.name + '\r\n'))
+  await page.getByText('Takvim dosyası hazır.', { exact: true }).waitFor()
+  if (process.env.RESERVATION_CALENDAR_SCREENSHOT) await page.screenshot({ path: process.env.RESERVATION_CALENDAR_SCREENSHOT })
   await page.setViewportSize({ width: 390, height: 844 })
   await facilities.click()
   const vadiTennis = page.getByRole('radio', { name: 'Vadi Tenis Kortları', exact: true })
