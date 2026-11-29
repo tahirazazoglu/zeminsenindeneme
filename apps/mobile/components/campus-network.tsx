@@ -7,6 +7,7 @@ import {
 } from '@zemin/pilot'
 import { Button, Disclosure, EmptyState, Field, IconButton, SectionTabs } from './student-controls'
 import { listingUrl, shareListing } from './share-listing'
+import { CalendarFeedback, useSlotCalendar } from './slot-calendar'
 import { TeamConversation, TeamInbox } from './team-messages'
 import type { useTeamInbox } from './use-team-inbox'
 import { color, displayFont } from './theme'
@@ -126,6 +127,7 @@ function ListingComposer({ reservation, busy, close, publish }: {
 
 export function CampusNetwork({ renderHeader, client, inbox, scrollToTop, facilityFilter, sharedId, closeSharedListing, demoMode, facilities, preferredSports, clearFacilityFilter, openWallet, listings, applications, upcoming, now, balance, busy, section, setSection, composer, setComposer, openFacilities, openMap, apply, decide, publish }: Props) {
   const [conversation, setConversation] = useState<string>()
+  const calendar = useSlotCalendar('team')
   function openConversation(id: string) {
     setConversation(id)
     scrollToTop()
@@ -254,6 +256,7 @@ export function CampusNetwork({ renderHeader, client, inbox, scrollToTop, facili
       const isOpen = open(item)
       const remaining = Math.max(0, item.capacity - item.filled)
       const mapKey = facilitiesById.get(item.facility_id)?.campus_map_key
+      const canAddToCalendar = isOpen && request?.status === 'accepted'
       return <View key={item.id} style={styles.listingGroup}>
         {index === firstPast && <Text accessibilityRole="header" style={styles.historyTitle}>
           {section === 'İlanlarım' ? 'Geçmiş ilanlar' : 'Geçmiş etkinlikler'}
@@ -277,8 +280,12 @@ export function CampusNetwork({ renderHeader, client, inbox, scrollToTop, facili
             {!item.mine && !request && isOpen && remaining > 0 && <Button label="Başvur"
               disabled={busy || balance < item.price} onPress={() => apply(item)} />}
             {mapKey && <IconButton icon="map-pin" label={`${item.facility_name} haritada gör`} onPress={() => openMap(mapKey)} />}
+            {canAddToCalendar && <IconButton icon="calendar" label="Takım etkinliğini takvime ekle"
+              disabled={!!calendar.pending} busy={calendar.pending === item.id}
+              onPress={() => void calendar.exportSlot(item, !!mapKey)} />}
             {isOpen && (!demoMode || !item.mine) && <ListingShare id={item.id} facility={item.facility_name} />}
           </View>
+          {canAddToCalendar && <CalendarFeedback id={item.id} feedback={calendar.feedback} />}
           {!item.mine && !request && isOpen && remaining > 0 && balance < item.price && (
             <View style={styles.actions}>
               <Text style={styles.error}>Yetersiz test bakiyesi.</Text>

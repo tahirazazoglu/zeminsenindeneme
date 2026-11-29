@@ -1,9 +1,9 @@
 import Feather from '@expo/vector-icons/Feather'
-import { useRef, useState } from 'react'
-import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native'
+import { useState } from 'react'
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
 import { dateTime, dayLabel, endOfSlot, money, timeLabel, type Facility, type Reservation } from '@zemin/pilot'
 import { Button, EmptyState, SectionTabs } from './student-controls'
-import { saveCalendar } from './save-calendar'
+import { CalendarFeedback, useSlotCalendar } from './slot-calendar'
 import { color, displayFont } from './theme'
 
 const sections = ['Yaklaşan', 'Geçmiş'] as const
@@ -28,33 +28,9 @@ export function Reservations({ facilities, upcoming, history, now, busy, openFac
   cancel: (item: Reservation) => void
 }) {
   const [section, setSection] = useState<typeof sections[number]>('Yaklaşan')
-  const calendarSending = useRef(false)
-  const [calendarPending, setCalendarPending] = useState<string>()
-  const [calendarFeedback, setCalendarFeedback] = useState<{ id: string; error?: boolean }>()
+  const calendar = useSlotCalendar('reservation')
   const active = section === 'Yaklaşan'
   const records = active ? upcoming : history
-
-  async function exportToCalendar(item: Reservation, mapKey?: string | null) {
-    if (calendarSending.current || item.status !== 'confirmed' || Date.parse(item.starts_at) <= Date.now()) return
-    calendarSending.current = true
-    setCalendarPending(item.id)
-    setCalendarFeedback(undefined)
-    try {
-      await saveCalendar('zemin-senin-rezervasyon.ics', {
-        uid: 'reservation-' + item.id + '@zeminsenin.app',
-        title: item.facility_name + ' · Zemin Senin',
-        start: Date.parse(item.starts_at),
-        end: Date.parse(endOfSlot(item.starts_at)),
-        location: mapKey ? item.facility_name + ', Mersin Üniversitesi Çiftlikköy Kampüsü' : item.facility_name,
-      }, true)
-      if (Platform.OS === 'web') setCalendarFeedback({ id: item.id })
-    } catch {
-      setCalendarFeedback({ id: item.id, error: true })
-    } finally {
-      calendarSending.current = false
-      setCalendarPending(undefined)
-    }
-  }
 
   return <View style={styles.stack}>
     <SectionTabs items={sections} selected={section} onSelect={setSection} label="Rezervasyon durumu" />
@@ -91,10 +67,12 @@ export function Reservations({ facilities, upcoming, history, now, busy, openFac
                 <Feather name="map-pin" size={19} color={color.accent} aria-hidden />
               </Pressable>}
               <Pressable accessibilityRole="button" accessibilityLabel="Takvime ekle"
-                accessibilityState={{ busy: calendarPending === item.id, disabled: !!calendarPending }}
-                disabled={!!calendarPending} onPress={() => void exportToCalendar(item, mapKey)}
+                accessibilityState={{ busy: calendar.pending === item.id, disabled: !!calendar.pending }}
+                disabled={!!calendar.pending} onPress={() => {
+                  if (item.status === 'confirmed') void calendar.exportSlot(item, !!mapKey)
+                }}
                 style={({ pressed }) => [styles.ticketButton, pressed && styles.pressed]}>
-                {calendarPending === item.id ? <ActivityIndicator size="small" color={color.accent} />
+                {calendar.pending === item.id ? <ActivityIndicator size="small" color={color.accent} />
                   : <Feather name="calendar" size={19} color={color.accent} aria-hidden />}
               </Pressable>
             </View>
@@ -116,10 +94,7 @@ export function Reservations({ facilities, upcoming, history, now, busy, openFac
                 : <Button label="İlan aç" disabled={busy} onPress={() => createListing(item)} />}
               {canCancel && <Button label="Rezervasyonu iptal et" secondary disabled={busy} onPress={() => cancel(item)} />}
             </View>
-            {calendarFeedback?.id === item.id && <Text role={calendarFeedback.error ? 'alert' : 'status'}
-              accessibilityLiveRegion="polite" style={calendarFeedback.error ? styles.warning : styles.muted}>
-              {calendarFeedback.error ? 'Takvim dosyası açılamadı. Tekrar dene.' : 'Takvim dosyası hazır.'}
-            </Text>}
+            <CalendarFeedback id={item.id} feedback={calendar.feedback} />
           </View>
         </View>
       </View>

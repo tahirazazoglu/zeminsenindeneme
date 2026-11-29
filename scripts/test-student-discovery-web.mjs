@@ -19,6 +19,7 @@ const fixtures = [
 const alternatives = [2, -1, 1, 4].map(offset => ({ id: randomUUID(), offset, startsAt: null }))
 const mail = async path => (await fetch(inbox + path)).json()
 const duration = new Intl.DateTimeFormat('tr-TR', { timeZone: 'Europe/Istanbul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+const calendarStamp = value => new Date(value).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')
 
 async function signIn(page) {
   const student = 'ogrenci2@example.com'
@@ -58,6 +59,7 @@ let browser
 let viewer
 let originalPreferences
 let populated = false
+let teamApplication
 try {
   const { rows: users } = await db.query(`select id from auth.users
     where email in ('ogrenci1@example.com', 'ogrenci2@example.com') order by email`)
@@ -192,6 +194,30 @@ try {
   await mappedNav.getByRole('tab', { name: /^Kampüs Ağı/ }).click()
   await pin.waitFor()
   assert.equal(mapped.url(), mappedUrl)
+  const teamCalendar = mapped.getByRole('button', { name: 'Takım etkinliğini takvime ekle', exact: true })
+  assert.equal(await teamCalendar.count(), 0)
+  const team = fixtures[0]
+  teamApplication = await actingAs(viewer, 'apply', { id: team.listingId, price: 500 })
+  await mapped.reload()
+  await mapped.getByText('Onay bekliyor', { exact: true }).waitFor()
+  assert.equal(await teamCalendar.count(), 0)
+  await actingAs(owner.id, 'decide', { id: teamApplication, accepted: true })
+  await mapped.reload()
+  const teamFilePromise = mapped.waitForEvent('download')
+  await teamCalendar.click()
+  const teamFile = await teamFilePromise
+  assert.equal(teamFile.suggestedFilename(), 'zemin-senin-takim-etkinligi.ics')
+  const teamEvent = (await readFile(await teamFile.path(), 'utf8')).replace(/\r\n /g, '')
+  assert.ok(teamEvent.includes('UID:team-' + team.listingId + '@zeminsenin.app\r\n'))
+  assert.ok(teamEvent.includes('DTSTART:' + calendarStamp(team.startsAt) + '\r\n'))
+  assert.ok(teamEvent.includes('DTEND:' + calendarStamp(Date.parse(team.startsAt) + 3_600_000) + '\r\n'))
+  assert.ok(teamEvent.includes('LOCATION:' + team.name + '\\, Mersin Üniversitesi Çiftlikköy Kampüsü\r\n'))
+  await mapped.getByText('Takvim dosyası hazır.', { exact: true }).waitFor()
+  if (process.env.TEAM_CALENDAR_SCREENSHOT) await mapped.screenshot({ path: process.env.TEAM_CALENDAR_SCREENSHOT })
+  await actingAs(owner.id, 'cancel', { id: team.reservation })
+  await mapped.reload()
+  await mapped.getByRole('heading', { name: 'Bu ilan artık açık değil', exact: true }).waitFor()
+  assert.equal(await teamCalendar.count(), 0)
   await mapped.close()
 
   await facilities.click()
@@ -275,9 +301,8 @@ try {
   const calendarFile = await calendarDownload
   assert.equal(calendarFile.suggestedFilename(), 'zemin-senin-rezervasyon.ics')
   const calendar = (await readFile(await calendarFile.path(), 'utf8')).replace(/\r\n /g, '')
-  const stamp = value => new Date(value).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')
-  assert.ok(calendar.includes('DTSTART:' + stamp(replacement.startsAt) + '\r\n'))
-  assert.ok(calendar.includes('DTEND:' + stamp(Date.parse(replacement.startsAt) + 3_600_000) + '\r\n'))
+  assert.ok(calendar.includes('DTSTART:' + calendarStamp(replacement.startsAt) + '\r\n'))
+  assert.ok(calendar.includes('DTEND:' + calendarStamp(Date.parse(replacement.startsAt) + 3_600_000) + '\r\n'))
   assert.ok(calendar.includes('LOCATION:' + tennis.name + '\r\n'))
   await page.getByText('Takvim dosyası hazır.', { exact: true }).waitFor()
   if (process.env.RESERVATION_CALENDAR_SCREENSHOT) await page.screenshot({ path: process.env.RESERVATION_CALENDAR_SCREENSHOT })
@@ -405,12 +430,16 @@ try {
   await publicMap.getByRole('link', { name: 'Pilot rezervasyonu', exact: true }).click()
   await publicMap.getByRole('heading', { name: 'Giriş yap', exact: true }).waitFor()
   assert.match(new URL(publicMap.url()).search, /facility=10000000-0000-4000-8000-000000000002/)
-  console.log('Tarayıcı testi geçti: ilan paylaşımı ve harita geçişi, spor sıralaması, gerçek iptal, okunmamış bildirim, doğru saat seçimi, Vadi tenis harita bağlantısı, misafir rehberi ve erişilebilirlik.')
+  console.log('Tarayıcı testi geçti: ilan paylaşımı, harita geçişi, takım ve rezervasyon takvimi, spor sıralaması, slot bildirimleri, misafir rehberi ve erişilebilirlik.')
 } finally {
   if (browser) await browser.close()
   if (populated) {
     await db.query('begin')
     try {
+      if (teamApplication) {
+        await db.query('delete from pilot.ledger where reference=$1', [teamApplication])
+        await db.query('delete from pilot.applications where id=$1', [teamApplication])
+      }
       const { rows: extraReservations } = await db.query(
         'select id from pilot.reservations where slot=any($1::uuid[]) and id is distinct from $2::uuid',
         [[fixtures[1].slot, ...alternatives.map(option => option.id)], fixtures[1].reservation ?? null],

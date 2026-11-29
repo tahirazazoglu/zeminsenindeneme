@@ -1,6 +1,6 @@
 import Feather from '@expo/vector-icons/Feather'
 import { useState, type ComponentProps, type ReactNode } from 'react'
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import { useTabKeyboard } from './tab-keyboard'
 import { color, displayFont } from './theme'
 
@@ -11,16 +11,19 @@ export function Button({ label, onPress, disabled, secondary }: { label: string;
   </Pressable>
 }
 
-export function IconButton({ icon, label, onPress, disabled, tinted }: {
+export function IconButton({ icon, label, onPress, disabled, busy, tinted }: {
   icon: ComponentProps<typeof Feather>['name']
   label: string
   onPress: () => void
   disabled?: boolean
+  busy?: boolean
   tinted?: boolean
 }) {
-  return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} disabled={disabled}
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ busy, disabled }}
+    onPress={onPress} disabled={disabled}
     style={({ pressed }) => [styles.iconButton, tinted && styles.secondary, disabled && styles.disabled, pressed && styles.pressed]}>
-    <Feather name={icon} size={20} color={color.action} aria-hidden />
+    {busy ? <ActivityIndicator size="small" color={color.action} />
+      : <Feather name={icon} size={20} color={color.action} aria-hidden />}
   </Pressable>
 }
 
