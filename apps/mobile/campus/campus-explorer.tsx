@@ -1,4 +1,4 @@
-import type { CampusOffer, CampusPartner } from '@zemin/pilot'
+import { dayLabel, timeLabel, type CampusOffer, type CampusPartner, type Slot } from '@zemin/pilot'
 import Feather from '@expo/vector-icons/Feather'
 import * as Location from 'expo-location'
 import { Link, router } from 'expo-router'
@@ -65,6 +65,7 @@ type CampusExplorerProps = {
   active?: boolean
   facilityId?: string
   bookingLinks?: { facility_id: string; map_key: string }[]
+  nextAvailable?: ReadonlyMap<string, Slot>
   focusRequest?: { facilityId: string } | { partnerId: string; campaignId?: string }
   offers?: CampusOffer[]
   partners?: CampusPartner[]
@@ -78,7 +79,7 @@ type CampusExplorerProps = {
   account?: React.ReactNode
 }
 
-export default function CampusExplorer({ active = true, facilityId, bookingLinks, focusRequest, offers = noOffers, partners = noPartners, onOpenOffer, onOpenListings, onOpenFacilityListings, onOpenBooking, onSignIn, signInLabel = 'Giriş yap', account, teamUnread }: CampusExplorerProps) {
+export default function CampusExplorer({ active = true, facilityId, bookingLinks, nextAvailable, focusRequest, offers = noOffers, partners = noPartners, onOpenOffer, onOpenListings, onOpenFacilityListings, onOpenBooking, onSignIn, signInLabel = 'Giriş yap', account, teamUnread }: CampusExplorerProps) {
   const linkedFacility = campusFacilities.find(place => place.id === facilityId) ?? null
   const { fontScale } = useWindowDimensions()
   const gridFilters = fontScale < 1.55
@@ -92,10 +93,16 @@ export default function CampusExplorer({ active = true, facilityId, bookingLinks
   const lastFocusRequest = useRef<CampusExplorerProps['focusRequest']>(undefined)
   const [panel, setPanel] = useState<'list' | 'details' | null>(null)
   const [headerHeight, setHeaderHeight] = useState(155)
+  const [selectionHeight, setSelectionHeight] = useState(0)
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<Sport | null>(null)
   const [selected, setSelected] = useState<CampusFacility | null>(linkedFacility)
   const selectedBooking = bookingLinks?.find(link => link.map_key === selected?.id)?.facility_id
+  const nextSlot = selectedBooking ? nextAvailable?.get(selectedBooking) : undefined
+  const availability = !selectedBooking || !nextAvailable ? null
+    : nextSlot ? `İlk boş saat · ${dayLabel(nextSlot.starts_at)} ${timeLabel(nextSlot.starts_at)}` : 'Boş saat yok'
+  const selectionVisible = !!((selected || selectedPartner) && !panel)
+  const liftedControls = selectionVisible ? { bottom: Math.max(112, 52 + selectionHeight) } : undefined
   const [origin, setOrigin] = useState<RouteOrigin>(campusLandmarks[0])
   const [locating, setLocating] = useState(false)
   const [locationError, setLocationError] = useState('')
@@ -238,11 +245,12 @@ export default function CampusExplorer({ active = true, facilityId, bookingLinks
       route: route?.coordinates ?? noCoordinates,
       startName: route ? origin.name : '',
       headerHeight,
+      selectionHeight: selectionVisible ? selectionHeight : 0,
       mode,
       camera,
       reduced,
     }
-  }, [selected?.id, selectedPartner?.id, partners, offers, showOffers, filtered, route, origin.name, headerHeight, mode, camera, reduced])
+  }, [selected?.id, selectedPartner?.id, partners, offers, showOffers, filtered, route, origin.name, headerHeight, selectionHeight, selectionVisible, mode, camera, reduced])
 
   function chooseFromList(place: CampusFacility) {
     Keyboard.dismiss()
@@ -311,7 +319,7 @@ export default function CampusExplorer({ active = true, facilityId, bookingLinks
     <View style={styles.mapLayer} pointerEvents={panel ? 'none' : 'auto'} aria-hidden={!!panel}>
       <CampusMap key={mapInstance} state={mapState} onEvent={onMapEvent} interactive={active && !panel} />
       {canUseMap && !panel && <>
-        <View style={[styles.mapModes, (selected || selectedPartner) && styles.controlsRaised]} accessibilityRole="radiogroup" accessibilityLabel="Harita görünümü" {...radioKeys}>
+        <View style={[styles.mapModes, liftedControls]} accessibilityRole="radiogroup" accessibilityLabel="Harita görünümü" {...radioKeys}>
           {(['3d', '2d'] as const).map(item => {
             const active = mode === item
             const disabled = item === '3d' && engine === '2d'
@@ -322,7 +330,7 @@ export default function CampusExplorer({ active = true, facilityId, bookingLinks
             </Pressable>
           })}
         </View>
-        <View style={[styles.mapTools, (selected || selectedPartner) && styles.toolsRaised]}>
+        <View style={[styles.mapTools, liftedControls]}>
           {partners.length > 0 && <Pressable accessibilityRole="checkbox" accessibilityLabel="Haritadaki fırsatlar"
             aria-checked={showOffers} onPress={() => {
               if (showOffers && selectedPartner) clearSelection()
@@ -520,7 +528,8 @@ export default function CampusExplorer({ active = true, facilityId, bookingLinks
           </View>}
       </ScrollView>}
     </KeyboardAvoidingView>
-    {selectedPartner && !panel && <View style={styles.mapSelection}>
+    {selectedPartner && !panel && <View style={styles.mapSelection}
+      onLayout={event => setSelectionHeight(Math.ceil(event.nativeEvent.layout.height))}>
       <View style={styles.mapSelectionCopy}>
         <Text style={styles.mapSelectionName}>{selectedPartner.name}</Text>
         <Text style={styles.mapSelectionNote}>{selectedOffer?.title ?? selectedPartner.address}</Text>
@@ -534,25 +543,32 @@ export default function CampusExplorer({ active = true, facilityId, bookingLinks
         <Feather name="x" size={18} color={color.action} aria-hidden />
       </Pressable>
     </View>}
-    {selected && !panel && <View style={styles.mapSelection}>
-      <Pressable accessibilityRole="button" accessibilityLabel={selected.name + ', rota seçenekleri'}
-        accessibilityHint="Başlangıç noktasını ve rota seçeneklerini açar"
-        onPress={() => setPanel('details')} style={({ pressed }) => [styles.mapSelectionCopy, pressed && styles.pressed]}>
-        <Text style={styles.mapSelectionName}>{selected.name}</Text>
-        {route && <Text style={styles.mapSelectionNote}>{distanceLabel(route.distance)} · {route.minutes} dk yaya</Text>}
-      </Pressable>
-      {selectedBooking && <MapBookingAction compact facilityId={selectedBooking}
-        open={onOpenBooking && (() => onOpenBooking(selectedBooking))} />}
-      <Pressable accessibilityRole="button" accessibilityLabel={route ? 'Ayrıntılar' : 'Rotayı göster'}
-        accessibilityHint={route ? 'Rota ayrıntılarını açar' : undefined}
-        onPress={route ? () => setPanel('details') : showWalkingRoute}
-        style={({ pressed }) => [styles.quickRoute, selectedBooking && styles.secondaryRoute, pressed && styles.pressed]}>
-        <Feather name={route ? 'sliders' : 'navigation'} color={color.ink} size={18} aria-hidden />
-        {!route && !selectedBooking && <Text style={styles.quickRouteText}>Rota</Text>}
-      </Pressable>
-      <Pressable accessibilityRole="button" accessibilityLabel="Tesis seçimini temizle" onPress={clearSelection} style={styles.dockClose}>
-        <Feather name="x" size={18} color={color.action} aria-hidden />
-      </Pressable>
+    {selected && !panel && <View style={[styles.mapSelection, styles.facilitySelection]}
+      onLayout={event => setSelectionHeight(Math.ceil(event.nativeEvent.layout.height))}>
+      <View style={styles.selectionRow}>
+        <Pressable accessibilityRole="button" accessibilityLabel={selected.name + ', rota seçenekleri'}
+          accessibilityHint="Başlangıç noktasını ve rota seçeneklerini açar"
+          onPress={() => setPanel('details')} style={({ pressed }) => [styles.mapSelectionCopy, pressed && styles.pressed]}>
+          <Text style={styles.mapSelectionName}>{selected.name}</Text>
+          {route && <Text style={styles.mapSelectionNote}>{distanceLabel(route.distance)} · {route.minutes} dk yaya</Text>}
+        </Pressable>
+        {selectedBooking && <MapBookingAction compact facilityId={selectedBooking}
+          open={onOpenBooking && (() => onOpenBooking(selectedBooking))} />}
+        <Pressable accessibilityRole="button" accessibilityLabel={route ? 'Ayrıntılar' : 'Rotayı göster'}
+          accessibilityHint={route ? 'Rota ayrıntılarını açar' : undefined}
+          onPress={route ? () => setPanel('details') : showWalkingRoute}
+          style={({ pressed }) => [styles.quickRoute, selectedBooking && styles.secondaryRoute, pressed && styles.pressed]}>
+          <Feather name={route ? 'sliders' : 'navigation'} color={color.ink} size={18} aria-hidden />
+          {!route && !selectedBooking && <Text style={styles.quickRouteText}>Rota</Text>}
+        </Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Tesis seçimini temizle" onPress={clearSelection} style={styles.dockClose}>
+          <Feather name="x" size={18} color={color.action} aria-hidden />
+        </Pressable>
+      </View>
+      {availability && <View style={styles.availability}>
+        <Feather name="clock" size={14} color={color.action} aria-hidden />
+        <Text style={styles.availabilityText}>{availability}</Text>
+      </View>}
     </View>}
   </View>
 }
@@ -617,6 +633,10 @@ const styles = StyleSheet.create({
   signInText: { flexShrink: 1, color: color.action, fontWeight: '800', fontSize: 12, textAlign: 'center' },
   panel: { flexGrow: 0, flexShrink: 1, borderRadius: 13, backgroundColor: color.paper },
   mapSelection: { position: 'absolute', left: 10, right: 10, bottom: 43, maxWidth: 420, flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: color.paper, borderRadius: 10, paddingVertical: 5, paddingHorizontal: 8 },
+  facilitySelection: { flexDirection: 'column', alignItems: 'stretch', gap: 2 },
+  selectionRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  availability: { paddingTop: 5, paddingBottom: 4, borderTopWidth: 1, borderColor: color.line, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  availabilityText: { flexShrink: 1, color: color.action, fontSize: 12, fontWeight: '700' },
   mapSelectionCopy: { flex: 1, minWidth: 0, paddingVertical: 5, minHeight: 44, justifyContent: 'center', gap: 2 },
   quickRoute: { minWidth: 44, minHeight: 44, flexShrink: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 10, borderRadius: 7, backgroundColor: color.accent },
   secondaryRoute: { paddingHorizontal: 0, backgroundColor: color.tint },
@@ -625,14 +645,12 @@ const styles = StyleSheet.create({
   mapSelectionNote: { color: color.action, fontSize: 12, fontWeight: '700' },
   dockClose: { minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' },
   mapModes: { position: 'absolute', bottom: 43, left: 10, flexDirection: 'row', backgroundColor: color.forest, borderRadius: 9, padding: 2, gap: 2 },
-  controlsRaised: { bottom: 112 },
   mode: { minWidth: 46, minHeight: 46, borderRadius: 7, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 6 },
   activeMode: { backgroundColor: color.accent },
   modeText: { color: color.onDark, fontSize: 13, fontWeight: '800' },
   activeModeText: { color: color.ink },
   disabled: { opacity: .43 },
   mapTools: { position: 'absolute', right: 10, bottom: 12, gap: 2, borderRadius: 9, backgroundColor: color.forest, padding: 2 },
-  toolsRaised: { bottom: 112 },
   mapTool: { width: 46, height: 46, alignItems: 'center', justifyContent: 'center' },
   attribution: { position: 'absolute', bottom: 0, left: 0, minHeight: 44, justifyContent: 'flex-end', alignItems: 'flex-start', paddingHorizontal: 8, paddingBottom: 6 },
   attributionText: { color: color.surface, backgroundColor: color.forest, fontSize: 11, padding: 4, borderRadius: 3 },

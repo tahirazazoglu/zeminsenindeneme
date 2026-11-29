@@ -98,3 +98,27 @@ dialog { overscroll-behavior: contain; }
 .slotStudent { display: block; color: var(--muted); margin-top: 3px; font-size: .82rem; overflow-wrap: anywhere; }
 .tableAmount { font-variant-numeric: tabular-nums; white-space: nowrap; }
 #reservations { scroll-margin-top: 20px; }
+
+.offerAdmin { margin-block: 24px; }
+.offerAdmin > .muted { margin-bottom: 16px; }
+.offerForms { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 16px; align-items: start; }
+.offerForms form { display: grid; gap: 12px; margin-top: 12px; }
+.offerFields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 126px), 1fr)); gap: 8px; }
+.offerFields input { min-width: 0; }
+.offerDates { grid-template-columns: 1fr; }
+.offerForms textarea { box-sizing: border-box; width: 100%; padding: 10px; font: inherit; color: inherit; border: 1px solid currentColor; border-radius: 6px; background: transparent; resize: vertical; }
+.offerForms .offerCheck { display: flex; align-items: center; gap: 8px; }
+.offerCheck input { accent-color: #245440; width: 18px; min-height: 18px; margin: 0; }
+.offerAdmin .tableWrap { margin-top: 16px; }
+.offerAdmin caption { padding-bottom: 8px; text-align: left; font-weight: 700; }
+
+.offerCheckout { max-width: 550px; margin-block: 18px; }
+.offerCheckout form { display: grid; gap: 12px; }
+.offerCheckout form p { margin: 0; }
+.offerCheckout .notice, .offerCheckout .error { margin-top: 12px; }
+.offerVerification { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line, #d3ddca); }
+
+.reportToggle, .offerReport { margin-top: 16px; }
+.offerReport .sectionTop { align-items: center; margin-bottom: 8px; }
+.offerReport th small { display: block; font-weight: normal; margin-top: 3px; }
+.offerReport .tableWrap { margin-top: 8px; }

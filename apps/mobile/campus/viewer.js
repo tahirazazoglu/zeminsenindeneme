@@ -21,7 +21,7 @@
   }
 
   let engine
-  let state = { offers: [], selected: null, visible: facilities.map(place => place.id), route: [], startName: '', headerHeight: 155, mode: '3d', camera: { id: 0, type: 'overview' }, reduced: true }
+  let state = { offers: [], selected: null, visible: facilities.map(place => place.id), route: [], startName: '', headerHeight: 155, selectionHeight: 0, mode: '3d', camera: { id: 0, type: 'overview' }, reduced: true }
   let processedCamera = -1
   const markerButtons = new Map()
   const mapExtent = [[34.506, 36.770], [34.552, 36.802]]
@@ -113,7 +113,7 @@
     const height = container.clientHeight
     return {
       top: Math.min(state.headerHeight + 25, Math.ceil(height * (compact ? .39 : .28))),
-      bottom: Math.min(state.selected ? 105 : 58, Math.ceil(height * .23)),
+      bottom: Math.min(state.selected ? Math.max(105, 52 + state.selectionHeight) : 58, Math.ceil(height * .3)),
       left: compact ? 23 : 55,
       right: compact ? 54 : 70,
     }

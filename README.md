@@ -38,7 +38,11 @@ Yerel öğrenci hesapları `ogrenci1@example.com` ve `ogrenci2@example.com`, gö
 
 ## Telefon sunum demosu
 
+GitHub’dan ilk kez alırken `demo/telefon` dalını seçin.
+
 ```sh
+git clone --branch demo/telefon https://github.com/tahirazazoglu/zeminsenindeneme.git
+cd zeminsenindeneme
 npm ci
 npm run demo:web
 ```
@@ -46,6 +50,16 @@ npm run demo:web
 Terminalde yazan ağ adresini aynı Wi-Fi ağına bağlı iPhone veya Android’de açın. Başlangıç ekranındaki **Demoyu aç** düğmesi örnek öğrenci oturumunu başlatır. Burada 3D kampüs, tesis saatleri, rezervasyon, takım ilanları, hazır mesajlar ve fırsat kodu denenebilir. İşlemler tarayıcı oturumunda örnek veri üzerinde çalışır. Sayfayı yeniden yüklemek demoyu sıfırlar.
 
 `npm run demo:web:build` yalnızca `dist/demo` klasörüne statik web çıktısı hazırlar. Başka bir ağdan açılacak bir sunum için bu klasörü HTTPS üzerinden sunun ve `/campus` gibi istemci rotalarını `index.html` dosyasına yönlendirin.
+
+## Git dalları
+
+| Dal | Kapsam | Temel |
+|---|---|---|
+| `main` | Pilotun kabul edilen sürümü | |
+| `feat/campus-map` | Harita verisi, görüntüleyici ve rota testleri | `main` |
+| `feat/student-experience` | Öğrenci uygulaması, paylaşılan pilot API’si ve veritabanı migration’ları | `feat/campus-map` |
+| `feat/staff-offers` | Görevli panelinde kampanya, kasa ve raporlama | `feat/student-experience` |
+| `demo/telefon` | Telefon sunumunda kullanılan doğrulanmış sürüm | Geliştirme dallarından birleştirilir |
 
 ## Çiftlikköy kampüs haritası
 

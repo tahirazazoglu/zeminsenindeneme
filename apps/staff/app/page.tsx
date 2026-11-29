@@ -3,6 +3,8 @@
 import { useState, type FormEvent } from 'react'
 import { createClient, dateTime, dayKey, dayLabel, endOfSlot, money, parseMoney, timeLabel, type Facility } from '@zemin/pilot'
 import { usePilot } from '@zemin/pilot/react'
+import { OfferCheckout } from './offer-checkout'
+import { OfferManagement } from './offer-management'
 import { SlotCalendar } from './slot-calendar'
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL
@@ -137,7 +139,7 @@ export default function StaffPage() {
       </form>
       : !data ? <section className="card"><p>Panel verileri yükleniyor.</p><button onClick={() => void refresh()}>Yenile</button></section>
       : data.profile.role !== 'staff' ? <section className="card"><h2>Öğrenci hesabı</h2><p>Bu panel tesis görevlileri içindir. Öğrenci işlemleri için mobil uygulamayı açın.</p></section>
-      : !facility ? <section className="card"><h2>Tesis atanmamış</h2><p>Hesabınıza tesis atandığında yönetim seçenekleri burada görünür.</p></section>
+      : !facility ? null
       : <>
         <div className="toolbar">
           <label>Tesis<select value={facility.id} onChange={event => { setSelectedId(event.target.value); setSlotError(''); setNotice(''); setSlotDate(''); setSelectedHour(''); setAllDays(false); setReservationStatus('all') }}>
@@ -218,6 +220,10 @@ export default function StaffPage() {
             </tr>)}</tbody></table></div>}
         </section>
       </>}
+    {client && member && data?.profile.role === 'staff' && <>
+      <OfferCheckout key={`checkout-${member}`} client={client} unassigned={!facility} />
+      <OfferManagement key={`management-${member}`} client={client} />
+    </>}
     </main>
   </>
 }

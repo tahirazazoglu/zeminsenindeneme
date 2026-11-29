@@ -45,8 +45,8 @@ export function createDemoClient() {
   const watched = new Set<string>()
   let details: StudentDetails = { faculty: null, department: null, study_year: null, sports: ['football'] }
   const partners: CampusPartner[] = [
-    { id: 'demo-cafe', name: 'Kampüs Büfe', category: 'food', address: 'Çiftlikköy Kampüsü · örnek konum', longitude: 34.5271, latitude: 36.7798 },
-    { id: 'demo-print', name: 'Kampüs Kırtasiye', category: 'study', address: 'Çiftlikköy Kampüsü · örnek konum', longitude: 34.5258, latitude: 36.781 },
+    { id: '00000000-0000-4000-8000-000000000002', name: 'Kampüs Büfe', category: 'food', address: 'Çiftlikköy Kampüsü · örnek konum', longitude: 34.5271, latitude: 36.7798 },
+    { id: '00000000-0000-4000-8000-000000000003', name: 'Kampüs Kırtasiye', category: 'study', address: 'Çiftlikköy Kampüsü · örnek konum', longitude: 34.5258, latitude: 36.781 },
   ]
   const offers: CampusOffer[] = partners.map((partner, index) => ({
     id: `demo-offer-${index}`, business_id: partner.id, business_name: partner.name,

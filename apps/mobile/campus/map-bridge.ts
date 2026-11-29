@@ -14,6 +14,7 @@ export type MapState = {
   route: Coordinate[]
   startName: string
   headerHeight: number
+  selectionHeight: number
   mode: MapMode
   camera: { id: number; type: CameraAction }
   reduced: boolean

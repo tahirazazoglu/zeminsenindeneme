@@ -426,6 +426,7 @@ export default function StudentApp() {
             focusRequest={mapFocus}
             active={tab === 'Harita' && !accountOpen}
             bookingLinks={campusBookingLinks}
+            nextAvailable={data?.profile.role === 'student' ? booking.nextAvailable : undefined}
             offers={offerFeed.offers}
             partners={offerFeed.partners}
             onOpenOffer={openOffer}

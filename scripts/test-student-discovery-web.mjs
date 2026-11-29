@@ -183,6 +183,9 @@ try {
   await frame.getByRole('button', { name: 'Vadi Tenis Kortları', exact: true }).evaluate(element => element.click())
   await marker.waitFor()
   assert.equal(await map.getAttribute('aria-selected'), 'true')
+  const availability = page.getByText(/^İlk boş saat · .*\d{2}:\d{2}$/)
+  await availability.waitFor()
+  const advertisedTime = (await availability.textContent()).match(/\d{2}:\d{2}$/)[0]
   await page.getByRole('button', { name: 'Vadi Tenis Kortları, rota seçenekleri', exact: true }).click()
   await page.getByRole('button', { name: 'Pilot rezervasyonu', exact: true }).waitFor()
   await page.keyboard.press('Escape')
@@ -191,6 +194,8 @@ try {
   await page.getByRole('radio', { name: 'Vadi Tenis Kortları', exact: true }).and(page.locator('[aria-checked="true"]')).waitFor()
   await page.getByRole('button',{ name: 'İlk boş saati seç', exact: true }).click()
   await page.getByRole('button',{ name: 'Rezervasyonu incele', exact: true }).waitFor()
+  const selectedTime = page.getByRole('button', { name: new RegExp('^' + advertisedTime + ' – .*boş$') })
+  assert.equal(await selectedTime.getAttribute('aria-pressed'), 'true')
   const policy = page.getByRole('button', { name: 'İptal koşulu', exact: true })
   assert.equal(await policy.getAttribute('aria-expanded'), 'false')
   await policy.click()
@@ -280,6 +285,8 @@ try {
 
   const publicMap = await browser.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' })
   await publicMap.goto(base + '/campus?tesis=vadi-tennis')
+  await publicMap.getByRole('link', { name: 'Saatler', exact: true }).waitFor()
+  assert.equal(await publicMap.getByText(/^İlk boş saat ·/).count(), 0)
   await publicMap.getByRole('button', { name: 'Vadi Tenis Kortları, rota seçenekleri', exact: true }).click()
   await publicMap.getByRole('link', { name: 'Pilot rezervasyonu', exact: true }).click()
   await publicMap.getByRole('heading', { name: 'Giriş yap', exact: true }).waitFor()
