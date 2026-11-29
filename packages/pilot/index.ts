@@ -1,14 +1,15 @@
 export { createClient } from '@supabase/supabase-js'
 export type { SupabaseClient, SupportedStorage } from '@supabase/supabase-js'
 
-export type Facility = { id: string; name: string; sport: string; price: number; advance_days: number; cancel_minutes: number }
+export type Facility = { id: string; name: string; sport: string; campus_map_key?: string | null; price: number; advance_days: number; cancel_minutes: number }
 export type Slot = { id: string; facility: string; facility_name: string; starts_at: string; published: boolean; booked: boolean; price: number }
 export type Reservation = { id: string; facility: string; facility_name: string; starts_at: string; student_name: string; status: 'confirmed' | 'cancelled'; price: number; cancel_minutes: number; listing_id: string | null }
-export type Listing = { id: string; reservation: string; facility_name: string; starts_at: string; owner_name: string; description: string; capacity: number; filled: number; price: number; mine: boolean; status: 'open' | 'cancelled' | 'settled' }
+export type Listing = { id: string; reservation: string; facility_id: string; facility_name: string; starts_at: string; owner_name: string; description: string; capacity: number; filled: number; price: number; mine: boolean; status: 'open' | 'cancelled' | 'settled' }
 export type Application = { id: string; listing: string; student_name: string; price: number; mine: boolean; status: 'pending' | 'accepted' | 'rejected' | 'refunded' | 'expired' | 'settled' }
 export type Dashboard = {
   profile: { id: string; name: string; role: 'student' | 'staff' }
   balance: number
+  preferred_sports?: StudentSport[]
   facilities: Facility[]
   slots: Slot[]
   reservations: Reservation[]
@@ -69,4 +70,127 @@ export const movementLabels: Record<string, string> = {
   initial_credit: 'Başlangıç test bakiyesi', reservation_charge: 'Rezervasyon',
   reservation_refund: 'Rezervasyon iadesi', application_hold: 'Katılım blokesi',
   application_release: 'Bloke iadesi', listing_income: 'İlan geliri',
+}
+
+export const offerCategories = { food: 'Yeme içme', study: 'Kırtasiye', sports: 'Spor', other: 'Diğer' } as const
+export type OfferCategory = keyof typeof offerCategories
+export type PartnerBusiness = {
+  id: string
+  name: string
+  category: OfferCategory
+  address: string
+  longitude: number
+  latitude: number
+  active: boolean
+}
+export type CampusPartner = Omit<PartnerBusiness, 'active'>
+export type CampusCampaign = {
+  id: string
+  business: string
+  title: string
+  description: string
+  terms: string
+  code: string | null
+  starts_at: string
+  ends_at: string
+  published: boolean
+  verified_redemption: boolean
+}
+export type CampusOffer = Pick<CampusCampaign, 'id' | 'title' | 'description' | 'terms' | 'code' | 'starts_at' | 'ends_at' | 'verified_redemption'>
+  & Pick<PartnerBusiness, 'category' | 'address' | 'longitude' | 'latitude'>
+  & { business_id: string; business_name: string; sponsored_until: string | null }
+export type CampaignPlacement = {
+  id: string
+  campaign: string
+  starts_at: string
+  ends_at: string
+  amount: number
+  payment_reference: string
+  confirmed_at: string
+  cancelled_at: string | null
+}
+export type OfferAdminData = { businesses: PartnerBusiness[]; campaigns: CampusCampaign[]; placements: CampaignPlacement[] }
+
+export type OfferCode = { code: string | null; expires_at: string; redeemed_at: string | null }
+export type CashierBusiness = Pick<PartnerBusiness, 'id' | 'name'>
+export type OfferReceipt = { title: string; redeemed_at: string }
+
+export type OfferReportRow = Pick<CampusCampaign, 'id' | 'title' | 'starts_at' | 'ends_at' | 'verified_redemption'> & {
+  views: number
+  map_visits: number
+  saves: number
+  redemptions: number
+}
+
+export const studentSports = {
+  football: 'Halı saha', basketball: 'Basketbol', tennis: 'Tenis', running: 'Koşu', swimming: 'Yüzme',
+} as const
+export type StudentSport = keyof typeof studentSports
+export type StudentYear = 'prep' | '1' | '2' | '3' | '4' | '5' | '6' | 'graduate'
+export type StudentDetails = {
+  faculty: string | null
+  department: string | null
+  study_year: StudentYear | null
+  sports: StudentSport[]
+}
+
+export const teamTemplates = {
+  meet_at: { label: 'Buluşma saati öner', timed: true },
+  arrive_at: { label: 'Varış saatini bildir', timed: true },
+  see_you: { label: 'Görüşürüz', timed: false },
+  at_entrance: { label: 'Tesis girişindeyim', timed: false },
+} as const
+export type TeamTemplate = keyof typeof teamTemplates
+export type TeamContact = {
+  application: string
+  other_name: string
+  facility_name: string
+  starts_at: string
+  writable: boolean
+}
+export type TeamMessage = {
+  id: number
+  template: TeamTemplate
+  proposed_at: string | null
+  created_at: string
+  mine: boolean
+}
+export type TeamThread = TeamContact & { messages: TeamMessage[] }
+export type TeamInboxItem = TeamContact & {
+  last_at: string
+  last_template: TeamTemplate
+  last_proposed_at: string | null
+  last_mine: boolean
+  unread: number
+}
+
+export function teamMessageText(template: TeamTemplate, proposedAt: string | null, startsAt: string) {
+  const when = proposedAt && dayKey(proposedAt) !== dayKey(startsAt)
+    ? `${dayLabel(proposedAt)} ${timeLabel(proposedAt)}` : proposedAt ? timeLabel(proposedAt) : ''
+  switch (template) {
+    case 'meet_at': return `Saat ${when} civarında tesis girişinde buluşalım mı?`
+    case 'arrive_at': return `Saat ${when} civarında tesiste olurum.`
+    case 'see_you': return 'Görüşürüz!'
+    case 'at_entrance': return 'Tesis girişindeyim.'
+  }
+}
+
+
+export type SlotAlert = {
+  slot_id: string
+  facility_id: string
+  facility_name: string
+  starts_at: string
+  opened_at: string | null
+  seen_at: string | null
+  available: boolean
+}
+
+export function preferredSport(sport: string | undefined): StudentSport | undefined {
+  const name = sport?.toLocaleLowerCase('tr-TR').normalize('NFD').replace(/\p{M}/gu, '').replaceAll('ı', 'i').trim()
+  if (name === 'futbol' || name === 'hali saha' || name === 'football') return 'football'
+  if (name === 'basketbol' || name === 'basketball') return 'basketball'
+  if (name === 'tenis' || name === 'tennis') return 'tennis'
+  if (name === 'atletizm' || name === 'kosu' || name === 'running') return 'running'
+  if (name === 'yuzme' || name === 'swimming') return 'swimming'
 }

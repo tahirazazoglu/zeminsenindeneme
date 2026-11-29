@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { campusFacilities, campusLandmarks, findCampusRoute, inCampusCoverage } from '../apps/mobile/campus/campus-routes.ts'
 import data from '../apps/mobile/campus/campus-data.json' with { type: 'json' }
 
@@ -21,6 +22,13 @@ assert.ok(map.features.some(feature => feature.properties.kind === 'campus'))
 assert.ok(map.features.some(feature => feature.properties.kind === 'building' && feature.properties.height > 0))
 assert.equal(new Set(campusFacilities.map(facility => facility.id)).size, campusFacilities.length)
 assert.ok(campusLandmarks.length >= 3 && campusFacilities.length >= 7)
+
+const migration = await readFile(new URL('../supabase/migrations/20261129000100_campus_facility_links.sql', import.meta.url), 'utf8')
+const allowed = migration.match(/check \(campus_map_key in \(([^)]+)\)\)/)?.[1]
+assert.ok(allowed, 'The database must restrict links to known map points')
+const mapKeys = Array.from(allowed.matchAll(/'([^']+)'/g), match => match[1])
+assert.deepEqual(mapKeys.sort(), campusFacilities.map(facility => facility.id).sort())
+
 
 let checked = 0
 for (const origin of campusLandmarks) {

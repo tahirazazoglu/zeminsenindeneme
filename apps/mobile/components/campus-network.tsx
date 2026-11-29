@@ -1,18 +1,30 @@
 import Feather from '@expo/vector-icons/Feather'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import {
   applicationLabels, dayLabel, endOfSlot, money, parseMoney, timeLabel,
-  type Application, type Listing, type Operations, type Reservation,
+  preferredSport, type Facility, type StudentSport, type Application, type Listing, type Operations, type Reservation, type SupabaseClient,
 } from '@zemin/pilot'
-import { Button, Card, Field, SectionTabs } from './student-controls'
+import { Button, Disclosure, EmptyState, Field, IconButton, SectionTabs } from './student-controls'
+import { TeamConversation, TeamInbox } from './team-messages'
+import type { useTeamInbox } from './use-team-inbox'
 import { color, displayFont } from './theme'
 
-const sections = ['Keşfet', 'İlanlarım', 'Başvurularım'] as const
+const sections = ['Keşfet', 'İlanlarım', 'Başvurularım', 'Mesajlar'] as const
+const sectionTitles = { İlanlarım: 'İlanlar', Başvurularım: 'Başvurular' }
 export type NetworkSection = typeof sections[number]
 type ComposerState = Reservation | 'picker' | null
 
 type Props = {
+  renderHeader: (create?: () => void) => ReactNode
+  client: SupabaseClient
+  inbox: ReturnType<typeof useTeamInbox>
+  scrollToTop: () => void
+  facilityFilter?: { id: string; name: string }
+  facilities: Facility[]
+  preferredSports: StudentSport[]
+  clearFacilityFilter: () => void
+  openWallet: () => void
   listings: Listing[]
   applications: Application[]
   upcoming: Reservation[]
@@ -62,21 +74,34 @@ function ListingComposer({ reservation, busy, close, publish }: {
       <Text style={styles.contextTitle}>{reservation.facility_name}</Text>
       <Text style={styles.contextMeta}>{schedule(reservation.starts_at)}</Text>
     </View>
-    <Card>
+    <View style={styles.stack}>
       <Field label="Aranan oyuncu sayısı" value={places} change={setPlaces} mode="numeric" />
       <Field label="Kişi başı katılım (TL)" value={fee} change={setFee} mode="decimal" />
       <Field label="İlan açıklaması" value={description} change={setDescription} multiline maxLength={300} />
-      <Text style={styles.muted}>Katılım tutarına 5 TL test hizmet bedeli dahildir.</Text>
+      <Text style={styles.muted}>5 TL test hizmet bedeli dahil.</Text>
       {error !== '' && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
       <View style={styles.actions}>
         <Button label="İlanı yayımla" disabled={busy} onPress={() => void submit()} />
         <Button label="Vazgeç" secondary disabled={busy} onPress={close} />
       </View>
-    </Card>
+    </View>
   </View>
 }
 
-export function CampusNetwork({ listings, applications, upcoming, now, balance, busy, section, setSection, composer, setComposer, openFacilities, apply, decide, publish }: Props) {
+export function CampusNetwork({ renderHeader, client, inbox, scrollToTop, facilityFilter, facilities, preferredSports, clearFacilityFilter, openWallet, listings, applications, upcoming, now, balance, busy, section, setSection, composer, setComposer, openFacilities, apply, decide, publish }: Props) {
+  const [conversation, setConversation] = useState<string>()
+  function openConversation(id: string) {
+    setConversation(id)
+    scrollToTop()
+  }
+
+  function switchSection(next: NetworkSection) {
+    setConversation(undefined)
+    setSection(next)
+    scrollToTop()
+    if (next === 'Mesajlar') void inbox.refresh()
+  }
+
   const eligible = upcoming.filter(item => !item.listing_id)
   const requestsByListing = new Map<string, Application[]>()
   const myRequests = new Map<string, Application>()
@@ -93,20 +118,27 @@ export function CampusNetwork({ listings, applications, upcoming, now, balance, 
   const visible = listings.filter(item => {
     if (section === 'İlanlarım') return item.mine
     if (section === 'Başvurularım') return myRequests.has(item.id)
-    return open(item) && !item.mine && !myRequests.has(item.id)
+    return open(item) && !item.mine && !myRequests.has(item.id) && (!facilityFilter || item.facility_id === facilityFilter.id)
   })
   // The dashboard supplies chronological order. Put past decisions at the end.
   const active = visible.filter(open)
+  const sports = new Map(facilities.map(facility => [facility.id, preferredSport(facility.sport)]))
+  const preferences = new Set<string>(preferredSports)
+  const matches = (listing: Listing) => preferences.has(sports.get(listing.facility_id) ?? '')
+  const personalized = section === 'Keşfet' && !facilityFilter && active.some(matches)
+  if (personalized) active.sort((a, b) => Number(matches(b)) - Number(matches(a)) || Date.parse(a.starts_at) - Date.parse(b.starts_at))
   const ordered = [...active, ...visible.filter(item => !open(item))]
   const firstPast = active.length
 
   if (composer === 'picker') return <View style={styles.stack}>
-    <Text accessibilityRole="header" style={styles.heading}>Rezervasyon seç</Text>
-    {eligible.length === 0 ? <View style={styles.empty}>
-      <Text style={styles.title}>İlana açılabilecek rezervasyon yok</Text>
-      <Text style={styles.muted}>İlan açmak için henüz ilana bağlanmamış, yaklaşan bir rezervasyon gerekiyor.</Text>
+    {renderHeader()}
+    <View style={styles.subheader}>
+      <IconButton label="Geri dön" icon="arrow-left" onPress={() => setComposer(null)} />
+      <Text accessibilityRole="header" style={styles.heading}>Rezervasyon seç</Text>
+    </View>
+    {eligible.length === 0 ? <EmptyState icon="calendar" title="İlana uygun rezervasyon yok">
       <Button label="Tesisleri gör" onPress={openFacilities} />
-    </View> : <View style={styles.pickerList}>
+    </EmptyState> : <View style={styles.pickerList}>
       {eligible.map(reservation => <Pressable key={reservation.id} accessibilityRole="button"
         accessibilityLabel={`${reservation.facility_name}, ${schedule(reservation.starts_at)}`}
         onPress={() => setComposer(reservation)} style={({ pressed }) => [styles.pickerRow, pressed && styles.pressed]}>
@@ -117,35 +149,63 @@ export function CampusNetwork({ listings, applications, upcoming, now, balance, 
         <Feather name="chevron-right" color={color.action} size={20} accessible={false} />
       </Pressable>)}
     </View>}
-    <Button label="Geri dön" secondary onPress={() => setComposer(null)} />
   </View>
 
-  if (composer) return <ListingComposer key={composer.id} reservation={composer} busy={busy}
-    close={() => setComposer(null)} publish={async payload => {
-      const ok = await publish(payload)
-      if (ok) {
-        setSection('İlanlarım')
-        setComposer(null)
-      }
-      return ok
-    }} />
+  if (composer) return <View style={styles.stack}>
+    {renderHeader()}
+    <ListingComposer key={composer.id} reservation={composer} busy={busy}
+      close={() => setComposer(null)} publish={async payload => {
+        const ok = await publish(payload)
+        if (ok) {
+          setSection('İlanlarım')
+          setComposer(null)
+        }
+        return ok
+      }} />
+  </View>
 
-  const emptyLabel = section === 'Keşfet' ? 'Katılabileceğin açık ilan yok'
+  if (conversation) return <View style={styles.stack}>
+    {renderHeader()}
+    <TeamConversation key={conversation} client={client} application={conversation}
+      close={() => { setConversation(undefined); scrollToTop() }} onRead={inbox.refresh} />
+  </View>
+
+  const networkTabs = <SectionTabs items={sections} selected={section} onSelect={switchSection} label="Takım ilanları görünümü"
+    titles={sectionTitles} itemCount={item => item === 'Mesajlar' ? inbox.unread : 0} />
+  if (section === 'Mesajlar') return <View style={styles.stack}>
+    {renderHeader()}
+    {networkTabs}
+    <TeamInbox inbox={inbox} open={openConversation} />
+  </View>
+
+  const emptyLabel = section === 'Keşfet' ? (facilityFilter ? 'Bu tesiste açık ilan yok' : 'Açık ilan yok')
     : section === 'İlanlarım' ? 'Henüz ilan açmadın' : 'Henüz başvurun yok'
-  const emptyCopy = section === 'Keşfet' ? 'Yaklaşan bir rezervasyonun varsa kendi ilanını açabilirsin.'
-    : section === 'İlanlarım' ? 'Rezervasyonundan ilan açtığında gelen başvuruları burada yönetebilirsin.'
-      : 'Bir ilana başvurduğunda sonucu burada görebilirsin.'
+  const startListing = () => setComposer(eligible.length === 1 ? eligible[0] : 'picker')
+  const showCreate = section !== 'Başvurularım' && (ordered.length > 0 || (section === 'Keşfet' && !!facilityFilter))
 
   return <View style={styles.stack}>
-    <SectionTabs items={sections} selected={section} onSelect={setSection} />
-    {section !== 'Başvurularım' && <View style={styles.actionBar}>
-      <Text accessibilityRole="header" style={styles.heading}>{section === 'Keşfet' ? 'Açık ilanlar' : 'Yayımladığın ilanlar'}</Text>
-      <Button label="İlan aç" disabled={busy} onPress={() => setComposer(eligible.length === 1 ? eligible[0] : 'picker')} />
+    {renderHeader(showCreate ? startListing : undefined)}
+    {networkTabs}
+    {section === 'Keşfet' && facilityFilter && <View style={styles.facilityFilter}>
+      <View style={styles.grow}>
+        <Text style={styles.title}>{facilityFilter.name}</Text>
+      </View>
+      <Pressable accessibilityRole="button" accessibilityLabel="Tesis filtresini temizle" onPress={clearFacilityFilter} style={styles.filterClose}>
+        <Feather name="x" size={19} color={color.action} aria-hidden />
+      </Pressable>
     </View>}
     {ordered.length === 0 && <View style={styles.empty}>
-      <Text style={styles.title}>{emptyLabel}</Text>
-      <Text style={styles.muted}>{emptyCopy}</Text>
-      {section === 'Başvurularım' && <Button label="Açık ilanları gör" secondary onPress={() => setSection('Keşfet')} />}
+      <View style={styles.subheader}>
+        <Feather name={section === 'Başvurularım' ? 'file-text' : 'users'} size={19} color={color.muted} aria-hidden />
+        <Text accessibilityRole="header" style={styles.emptyTitle}>{emptyLabel}</Text>
+      </View>
+      {section === 'Keşfet' && facilityFilter
+        ? <Button label="Tüm ilanları gör" secondary onPress={clearFacilityFilter} />
+        : section === 'Başvurularım'
+          ? <Button label="Açık ilanları gör" secondary onPress={() => switchSection('Keşfet')} />
+          : eligible.length > 0
+            ? <Button label="İlan aç" onPress={startListing} disabled={busy} />
+            : <Button label="Tesisleri gör" secondary onPress={openFacilities} />}
     </View>}
     {ordered.map((item, index) => {
       const request = myRequests.get(item.id)
@@ -156,44 +216,50 @@ export function CampusNetwork({ listings, applications, upcoming, now, balance, 
         {index === firstPast && <Text accessibilityRole="header" style={styles.historyTitle}>
           {section === 'İlanlarım' ? 'Geçmiş ilanlar' : 'Geçmiş etkinlikler'}
         </Text>}
-        <Card>
+        <View style={styles.listing}>
           <View style={styles.listingHead}>
             <View style={styles.grow}>
               <Text accessibilityRole="header" style={styles.title}>{item.facility_name}</Text>
               <Text style={styles.muted}>{schedule(item.starts_at)}</Text>
             </View>
             <Text style={[styles.listingStatus, !isOpen && styles.closedStatus]}>{request ? applicationLabels[request.status]
-              : isOpen ? remaining ? `${remaining} boş yer` : 'Dolu'
+              : isOpen ? item.mine ? `${item.filled}/${item.capacity} dolu` : remaining ? `${remaining} boş yer` : 'Dolu'
                 : item.status === 'cancelled' ? 'İptal edildi' : 'Kapalı'}</Text>
           </View>
           <Text style={styles.body}>{item.description}</Text>
           <View style={styles.listingFoot}>
             <View style={styles.grow}>
-              <Text style={styles.muted}>{item.mine ? `${item.filled} / ${item.capacity} yer doldu` : item.owner_name}</Text>
+              {!item.mine && <Text style={styles.muted}>{item.owner_name}</Text>}
               <Text style={styles.amount}>{money(request?.price ?? item.price)} <Text style={styles.muted}>/ kişi</Text></Text>
             </View>
             {!item.mine && !request && isOpen && remaining > 0 && <Button label="Başvur"
               disabled={busy || balance < item.price} onPress={() => apply(item)} />}
           </View>
           {!item.mine && !request && isOpen && remaining > 0 && balance < item.price && (
-            <Text style={styles.error}>Test bakiyen bu başvuru için yetersiz.</Text>
+            <View style={styles.actions}>
+              <Text style={styles.error}>Yetersiz test bakiyesi.</Text>
+              <Button label="Cüzdanı aç" secondary onPress={openWallet} />
+            </View>
           )}
-          {item.mine && <View style={styles.incoming}>
-            <Text style={styles.incomingTitle}>Gelen başvurular · {incoming.length}</Text>
-            {incoming.length === 0 && <Text style={styles.muted}>Henüz başvuru yok.</Text>}
+          {request && isOpen && (request.status === 'pending' || request.status === 'accepted') &&
+            <Button label="Hazır mesaj" secondary onPress={() => openConversation(request.id)} />}
+          {item.mine && incoming.length > 0 && <Disclosure label={`Başvurular · ${incoming.length}`}>
             {[...incoming.filter(entry => entry.status === 'pending'), ...incoming.filter(entry => entry.status !== 'pending')].map(entry =>
               <View key={entry.id} style={styles.request}>
                 <View style={styles.requestLabel}>
                   <Text style={styles.body}>{entry.student_name}</Text>
                   <Text style={styles.muted}>{applicationLabels[entry.status]}</Text>
                 </View>
-                {isOpen && entry.status === 'pending' && <View style={styles.actions}>
-                  <Button label="Kabul et" disabled={busy || remaining === 0} onPress={() => void decide(entry.id, true)} />
-                  <Button label="Reddet" secondary disabled={busy} onPress={() => void decide(entry.id, false)} />
+                {isOpen && (entry.status === 'pending' || entry.status === 'accepted') && <View style={styles.actions}>
+                  {entry.status === 'pending' && <>
+                    <Button label="Kabul et" disabled={busy || remaining === 0} onPress={() => void decide(entry.id, true)} />
+                    <Button label="Reddet" secondary disabled={busy} onPress={() => void decide(entry.id, false)} />
+                  </>}
+                  <Button label="Hazır mesaj" secondary onPress={() => openConversation(entry.id)} />
                 </View>}
               </View>)}
-          </View>}
-        </Card>
+          </Disclosure>}
+        </View>
       </View>
     })}
   </View>
@@ -205,8 +271,11 @@ const styles = StyleSheet.create({
   title: { color: color.ink, fontSize: 17, fontWeight: '800' },
   muted: { color: color.muted, fontSize: 13, lineHeight: 19 },
   body: { color: color.body, fontSize: 15, lineHeight: 21 },
-  actionBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  empty: { backgroundColor: color.tint, borderRadius: 12, padding: 14, gap: 7 },
+  facilityFilter: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: color.line, paddingLeft: 10, borderRadius: 9, backgroundColor: color.tint },
+  filterClose: { width: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  subheader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  empty: { gap: 10, paddingVertical: 10 },
+  emptyTitle: { flexShrink: 1, color: color.muted, fontSize: 15, fontWeight: '700' },
   reservationContext: { backgroundColor: color.forest, borderRadius: 12, padding: 14, gap: 4 },
   contextTitle: { color: color.surface, fontSize: 17, fontWeight: '800' },
   contextMeta: { color: color.onDark, fontSize: 13 },
@@ -216,14 +285,13 @@ const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0, gap: 2 },
   pressed: { opacity: 0.7 },
   listingGroup: { gap: 8 },
+  listing: { gap: 8, paddingBottom: 13, borderBottomWidth: 1, borderColor: color.line },
   historyTitle: { color: color.muted, fontFamily: displayFont, fontSize: 22, marginTop: 4 },
   closedStatus: { backgroundColor: color.booked, color: color.muted },
   listingHead: { flexDirection: 'row', alignItems: 'flex-start', flexWrap: 'wrap', gap: 8 },
   listingStatus: { color: color.action, backgroundColor: color.tint, borderRadius: 5, paddingHorizontal: 7, paddingVertical: 4, fontSize: 12, fontWeight: '700' },
-  listingFoot: { borderTopWidth: 1, borderColor: color.line, paddingTop: 9, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
+  listingFoot: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
   amount: { color: color.ink, fontSize: 16, fontWeight: '800', fontVariant: ['tabular-nums'] },
-  incoming: { borderTopWidth: 1, borderColor: color.line, paddingTop: 9, gap: 7 },
-  incomingTitle: { color: color.ink, fontWeight: '700' },
   request: { gap: 5, paddingVertical: 2 },
   requestLabel: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 },
   error: { color: color.danger, fontSize: 13 },

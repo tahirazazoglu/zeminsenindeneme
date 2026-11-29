@@ -1,14 +1,9 @@
 import Feather from '@expo/vector-icons/Feather'
-import { Image } from 'expo-image'
-import { useCallback, useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
-import { dayKey, dayLabel, endOfSlot, money, timeLabel, type Facility, type Slot } from '@zemin/pilot'
+import { useCallback, useEffect, useState, type ComponentRef } from 'react'
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
+import { dayKey, dayLabel, endOfSlot, money, preferredSport, timeLabel, type Facility, type Slot } from '@zemin/pilot'
+import { Disclosure, EmptyState, IconButton } from './student-controls'
 import { color, displayFont } from './theme'
-
-const venuePhotos: Record<string, number | undefined> = {
-  'halı saha': require('../assets/football-court.webp'),
-  tenis: require('../assets/tennis-court.webp'),
-}
 
 const weekday = new Intl.DateTimeFormat('tr-TR', { timeZone: 'Europe/Istanbul', weekday: 'short' })
 const month = new Intl.DateTimeFormat('tr-TR', { timeZone: 'Europe/Istanbul', month: 'short' })
@@ -18,9 +13,14 @@ export function useBookingSelection(facilities: Facility[], slots: Slot[], now: 
   const [facilityId, setFacilityId] = useState<string>()
   const [dayId, setDayId] = useState<string>()
   const [slotId, setSlotId] = useState<string>()
-  const facility = facilities.find(item => item.id === facilityId) ?? facilities[0]
   const grouped = new Map<string, Slot[]>()
+  const nextAvailable = new Map<string, Slot>()
 
+  for (const slot of slots) {
+    if (!slot.booked && Date.parse(slot.starts_at) > now && !nextAvailable.has(slot.facility)) nextAvailable.set(slot.facility, slot)
+  }
+  const facility = facilities.find(item => item.id === facilityId)
+    ?? facilities.find(item => nextAvailable.has(item.id)) ?? facilities[0]
   for (const slot of slots) {
     if (slot.facility !== facility?.id || Date.parse(slot.starts_at) <= now) continue
     const key = dayKey(slot.starts_at)
@@ -36,17 +36,24 @@ export function useBookingSelection(facilities: Facility[], slots: Slot[], now: 
   const selected = daySlots.find(slot => slot.id === slotId && !slot.booked)
 
   function selectFacility(id: string) {
-    if (id === facility?.id) return
     setFacilityId(id)
+    if (id === facility?.id) return
     setDayId(undefined)
     setSlotId(undefined)
   }
 
   function selectDay(id: string) {
     if (id === currentDay) return
+    setFacilityId(facility?.id)
     setDayId(id)
     setSlotId(undefined)
   }
+
+  const selectExactSlot = useCallback((slot: Slot) => {
+    setFacilityId(slot.facility)
+    setDayId(dayKey(slot.starts_at))
+    setSlotId(slot.id)
+  }, [])
 
   const reset = useCallback(() => {
     setFacilityId(undefined)
@@ -54,96 +61,154 @@ export function useBookingSelection(facilities: Facility[], slots: Slot[], now: 
     setSlotId(undefined)
   }, [])
 
-  return { facility, days, currentDay, daySlots, selected, selectFacility, selectDay, selectSlot: setSlotId, reset }
+  function selectSlot(id: string) {
+    setFacilityId(facility?.id)
+    setSlotId(id)
+  }
+
+  return { facility, nextAvailable, days, currentDay, daySlots, selected, selectFacility, selectDay, selectSlot, selectExactSlot, reset }
 }
 
 type Selection = ReturnType<typeof useBookingSelection>
 
-export function FacilityBooking({ facilities, selection }: { facilities: Facility[]; selection: Selection }) {
+export function FacilityBooking({ facilities, selection, openMap, openListings, watched, pendingWatch, ownSlots, toggleWatch, alertFocusSlot, onAlertTile, openFirstAvailable }: {
+  facilities: Facility[]
+  selection: Selection
+  openMap: (facilityId: string) => void
+  openListings: (facility: Facility) => void
+  watched: Set<string>
+  pendingWatch?: string
+  ownSlots: Set<string>
+  toggleWatch: (slotId: string, enabled: boolean) => void
+  alertFocusSlot?: string
+  onAlertTile: (target: ComponentRef<typeof Pressable> | null) => void
+  openFirstAvailable: (slot: Slot) => void
+}) {
   const { fontScale } = useWindowDimensions()
-  const { facility, days, currentDay, daySlots, selected, selectFacility, selectDay, selectSlot } = selection
+  const [showFacilities, setShowFacilities] = useState(false)
+  const [onlyAvailable, setOnlyAvailable] = useState(false)
+  useEffect(() => { if (alertFocusSlot) setOnlyAvailable(false) }, [alertFocusSlot])
+  const { facility, nextAvailable, days, currentDay, daySlots, selected, selectFacility, selectDay, selectSlot } = selection
 
   if (!facility) return <Text style={styles.muted}>Rezervasyona açık tesis yok.</Text>
 
-  const photo = venuePhotos[facility.sport.toLocaleLowerCase('tr-TR')]
+  const mapKey = facility.campus_map_key
+  const firstAvailable = nextAvailable.get(facility.id)
   const cancelMinutes = facility.cancel_minutes
   const cutoff = cancelMinutes % 60 === 0 ? `${cancelMinutes / 60} saat` : `${cancelMinutes} dakika`
   const cancellation = cancelMinutes === 0
-    ? 'Başlangıca kadar iptal edilebilir'
-    : `Başlamadan ${cutoff} öncesine kadar iptal`
+    ? 'Başlangıca kadar iptal edebilirsin.'
+    : `En geç başlangıçtan ${cutoff} önce iptal edebilirsin.`
+  const topFacilities = facilities.slice(0, 3)
+  const pickerFacilities = showFacilities ? facilities : topFacilities.some(item => item.id === facility.id)
+    ? topFacilities : [...topFacilities.slice(0, 2), facility]
   const availableCount = daySlots.filter(slot => !slot.booked).length
+  const canFilter = availableCount > 0 && availableCount < daySlots.length
+  const visibleSlots = onlyAvailable && canFilter ? daySlots.filter(slot => !slot.booked) : daySlots
 
   return <View style={styles.layout}>
-    {facilities.length > 1 && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.facilities}>
-      {facilities.map(item => {
-        const active = facility.id === item.id
-        const uniqueSport = facilities.filter(other => other.sport === item.sport).length === 1
-        return <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={item.name}
-          accessibilityState={{ selected: active }} onPress={() => selectFacility(item.id)}
-          style={({ pressed }) => [styles.facilityOption, active && styles.facilityActive, pressed && styles.pressed]}>
-          <Text style={[styles.facilityOptionText, active && styles.facilityOptionActive]}>{uniqueSport ? item.sport : item.name}</Text>
-        </Pressable>
-      })}
-    </ScrollView>}
-
-    <View style={styles.hero}>
-      {photo && <View style={styles.heroMedia}>
-        <Image source={photo} accessible={false} contentFit="cover" style={StyleSheet.absoluteFill} />
-        <Text style={styles.photoLabel}>Temsili görsel</Text>
-      </View>}
-      <View style={styles.heroCopy}>
-        <Text accessibilityRole="header" style={styles.facilityName}>{facility.name}</Text>
-        <Text style={styles.heroPrice}>{money(facility.price)} <Text style={styles.heroUnit}>/ saat</Text></Text>
+    {facilities.length > 1 && <View style={styles.facilityPicker}>
+      <View accessibilityRole="radiogroup" accessibilityLabel="Rezervasyon tesisi">
+        {pickerFacilities.map(item => {
+            const active = facility.id === item.id
+            const next = nextAvailable.get(item.id)
+            const sport = preferredSport(item.sport)
+            return <Pressable key={item.id} accessibilityRole="radio" accessibilityLabel={item.name}
+              accessibilityHint={next ? dayLabel(next.starts_at) + ' ' + timeLabel(next.starts_at) : 'Boş saat yok'}
+              aria-checked={active} onPress={() => selectFacility(item.id)}
+              style={({ pressed }) => [styles.facilityOption, active && styles.facilityActive, pressed && styles.pressed]}>
+              <View style={styles.facilityIcon} aria-hidden>
+                <Feather name={active ? 'check' : sport === 'football' ? 'target' : sport === 'tennis' ? 'circle' : 'activity'} size={19} color={color.action} />
+              </View>
+              <View style={styles.optionCopy}>
+                <Text style={styles.facilityOptionText}>{item.name}</Text>
+                <Text style={styles.optionAvailability}>{next ? `${dayLabel(next.starts_at)} · ${timeLabel(next.starts_at)}` : 'Boş saat yok'}</Text>
+              </View>
+              <Text style={styles.optionPrice}>{money(item.price)} <Text style={styles.optionAvailability}>/ saat</Text></Text>
+            </Pressable>
+          })}
       </View>
-    </View>
-    <View style={styles.policy}>
-      <Feather name="info" size={16} color={color.action} accessible={false} />
-      <Text style={styles.policyText}>{cancellation}</Text>
-    </View>
+      {facilities.length > 3 && <Pressable accessibilityRole="button" aria-expanded={showFacilities}
+        accessibilityLabel={showFacilities ? 'Daha az tesis göster' : 'Tüm rezervasyon tesislerini gör'}
+        onPress={() => setShowFacilities(!showFacilities)} style={styles.showFacilities}>
+        <Text style={styles.facilityOptionText}>{showFacilities ? 'Daha az' : 'Tüm tesisler'}</Text>
+        <Feather name={showFacilities ? 'chevron-up' : 'chevron-down'} size={16} color={color.action} aria-hidden />
+      </Pressable>}
+    </View>}
 
-    {days.length === 0 ? <View style={styles.empty}>
-      <Text accessibilityRole="header" style={styles.heading}>Saatler</Text>
-      <Text style={styles.muted}>Bu tesis için yayımlanmış saat yok.</Text>
-    </View> : <>
+    {facilities.length === 1 && <View style={styles.singleFacility}>
+      <Text accessibilityRole="header" style={styles.facilityName}>{facility.name}</Text>
+      <Text style={styles.optionPrice}>{money(facility.price)} / saat</Text>
+    </View>}
+    <View style={styles.facilityActions}>
+      {firstAvailable && <Pressable accessibilityRole="button" accessibilityLabel="İlk boş saati seç"
+        onPress={() => openFirstAvailable(firstAvailable)} style={({ pressed }) => [styles.facilityAction, pressed && styles.pressed]}>
+        <Feather name="clock" size={17} color={color.forest} aria-hidden />
+        <Text style={styles.facilityActionText}>İlk boş saat</Text>
+      </Pressable>}
+      {mapKey && <IconButton icon="map-pin" label="Konumu gör" onPress={() => openMap(mapKey)} tinted />}
+      <IconButton icon="users" label="Bu tesisteki açık ilanlar" onPress={() => openListings(facility)} tinted />
+    </View>
+    {days.length === 0 ? <EmptyState icon="clock" title="Henüz rezervasyon saati yok" /> : <>
       <View style={styles.section}>
-        <Text accessibilityRole="header" style={styles.heading}>Gün seç</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.dayStrip}>
+        <Text accessibilityRole="header" style={styles.heading}>Gün</Text>
+        <View accessibilityRole="radiogroup" accessibilityLabel="Rezervasyon günü" style={styles.dayGrid}>
           {days.map(([id, group]) => {
             const active = currentDay === id
             const available = group.filter(slot => !slot.booked).length
             const start = group[0].starts_at
-            return <Pressable key={id} accessibilityRole="button" accessibilityState={{ selected: active }}
+            return <Pressable key={id} accessibilityRole="radio" aria-checked={active}
               accessibilityLabel={`${dayLabel(start)}, ${available} boş saat`} onPress={() => selectDay(id)}
-              style={({ pressed }) => [styles.day, active && styles.dayActive, pressed && styles.pressed]}>
+              style={({ pressed }) => [styles.day, fontScale > 1.25 && styles.largeDay, active && styles.dayActive, pressed && styles.pressed]}>
               <Text style={[styles.weekday, active && styles.dayOnDark]}>{weekday.format(Date.parse(start))}</Text>
               <View style={styles.dateParts}>
                 <Text style={[styles.dayNumber, active && styles.dayOnDark]}>{dayNumber.format(Date.parse(start))}</Text>
                 <Text style={[styles.dayCount, active && styles.dayOnDark]}>{month.format(Date.parse(start))}</Text>
               </View>
-              <Text style={[styles.dayCount, active && styles.dayOnDark]}>{available} boş</Text>
+              <Text style={[styles.dayCount, active && styles.dayOnDark]}>{available ? available + ' boş' : 'Dolu'}</Text>
             </Pressable>
           })}
-        </ScrollView>
+        </View>
       </View>
       <View style={styles.section}>
         <View style={styles.sectionHeader}>
-          <Text accessibilityRole="header" style={styles.heading}>Saat seç</Text>
-          <Text style={styles.muted}>{availableCount ? `${availableCount} müsait` : 'Tüm saatler dolu'}</Text>
+          <Text accessibilityRole="header" style={styles.heading}>Saat</Text>
+          {canFilter ? <Pressable accessibilityRole="checkbox" aria-checked={onlyAvailable}
+            onPress={() => setOnlyAvailable(current => !current)}
+            style={({ pressed }) => [styles.filter, onlyAvailable && styles.filterActive, pressed && styles.pressed]}>
+            <Feather name={onlyAvailable ? 'check-square' : 'square'} size={16} color={onlyAvailable ? color.surface : color.action} aria-hidden />
+            <Text style={[styles.filterText, onlyAvailable && styles.filterTextActive]}>Yalnız boşlar</Text>
+          </Pressable> : !availableCount && <Text style={styles.muted}>Tüm saatler dolu</Text>}
         </View>
-        <View style={styles.hours}>
-          {daySlots.map(slot => {
+        <View style={styles.hours} accessibilityRole="group" accessibilityLabel="Rezervasyon saatleri">
+          {visibleSlots.map(slot => {
             const active = selected?.id === slot.id
+            const target = alertFocusSlot === slot.id
+            const tileRef = target ? onAlertTile : undefined
             const start = timeLabel(slot.starts_at)
             const end = timeLabel(endOfSlot(slot.starts_at))
-            return <Pressable key={slot.id} accessibilityRole="radio"
+            if (slot.booked && !ownSlots.has(slot.id)) {
+              const following = watched.has(slot.id)
+              return <Pressable key={slot.id} ref={tileRef} accessibilityRole="button" aria-pressed={following}
+                accessibilityLabel={`${start} – ${end}, ${following ? 'takibi kapat' : 'Boşalınca haber ver'}`}
+                disabled={!!pendingWatch} onPress={() => toggleWatch(slot.id, !following)}
+                style={({ pressed }) => [styles.hour, fontScale > 1.25 && styles.largeHour, styles.booked, target && styles.alertTarget, pressed && styles.pressed]}>
+                <View style={styles.hourCopy}>
+                  <Text style={styles.hourStart}>{start}</Text>
+                  <Text style={styles.hourEnd}>{following ? 'Takipte' : 'Dolu'}</Text>
+                </View>
+                <Feather name={following ? 'bell-off' : 'bell'} size={17} color={color.action} aria-hidden />
+              </Pressable>
+            }
+            return <Pressable key={slot.id} ref={tileRef} accessibilityRole="button"
               accessibilityLabel={`${start} – ${end}, ${slot.booked ? 'dolu' : 'boş'}`}
-              accessibilityState={{ checked: active, disabled: slot.booked }} disabled={slot.booked}
+              aria-pressed={active} aria-disabled={slot.booked} disabled={slot.booked}
               onPress={() => selectSlot(slot.id)}
               style={({ pressed }) => [styles.hour, fontScale > 1.25 && styles.largeHour, slot.booked && styles.booked,
                 active && styles.hourActive, pressed && styles.pressed]}>
               <View style={styles.hourCopy}>
                 <Text style={styles.hourStart}>{start}</Text>
-                <Text style={styles.hourEnd}>{slot.booked ? 'Dolu' : `${end} bitiş`}</Text>
+                <Text style={styles.hourEnd}>{slot.booked ? 'Dolu' : `${end}`}</Text>
               </View>
               {active && <Feather name="check" size={18} color={color.ink} accessible={false} />}
             </Pressable>
@@ -151,10 +216,11 @@ export function FacilityBooking({ facilities, selection }: { facilities: Facilit
         </View>
       </View>
     </>}
+    <Disclosure label="İptal koşulu" icon="info"><Text style={styles.policyText}>{cancellation}</Text></Disclosure>
   </View>
 }
 
-export function BookingDock({ slot, balance, busy, onContinue }: { slot: Slot; balance: number; busy: boolean; onContinue: () => void }) {
+export function BookingDock({ slot, balance, busy, onContinue, openWallet }: { slot: Slot; balance: number; busy: boolean; onContinue: () => void; openWallet: () => void }) {
   const { fontScale, width } = useWindowDimensions()
   const insufficient = balance < slot.price
   const disabled = busy || insufficient
@@ -167,35 +233,50 @@ export function BookingDock({ slot, balance, busy, onContinue }: { slot: Slot; b
       <Pressable accessibilityRole="button" accessibilityLabel="Rezervasyonu incele"
         accessibilityState={{ disabled }} disabled={disabled} onPress={onContinue}
         style={({ pressed }) => [styles.dockButton, disabled && styles.disabled, pressed && styles.pressed]}>
-        <Text style={styles.dockButtonText}>Rezervasyonu incele</Text>
+        <Text style={styles.dockButtonText}>İncele</Text>
         <Feather name="arrow-right" size={18} color={color.ink} accessible={false} />
       </Pressable>
     </View>
-    {insufficient && <Text accessibilityRole="alert" style={styles.dockWarning}>Test bakiyeniz yetersiz. Kullanılabilir bakiye {money(balance)}.</Text>}
+    {insufficient && <View style={styles.dockFunds}>
+      <Text accessibilityRole="alert" style={styles.dockWarning}>Yetersiz test bakiyesi · {money(balance)}</Text>
+      <Pressable accessibilityRole="button" onPress={openWallet} style={styles.dockWallet}>
+        <Text style={styles.dockWalletText}>Cüzdanı aç</Text>
+      </Pressable>
+    </View>}
   </View>
 }
 
 const styles = StyleSheet.create({
-  layout: { gap: 16 },
-  facilities: { gap: 18, borderBottomColor: color.line, borderBottomWidth: 1 },
-  facilityOption: { paddingHorizontal: 2, paddingVertical: 10, minHeight: 48, justifyContent: 'center', borderBottomWidth: 3, borderBottomColor: 'transparent' },
-  facilityActive: { borderBottomColor: color.action },
-  facilityOptionText: { color: color.muted, fontSize: 16, fontWeight: '600' },
-  facilityOptionActive: { color: color.ink, fontWeight: '800' },
-  hero: { overflow: 'hidden', backgroundColor: color.forest, borderRadius: 15 },
-  heroMedia: { height: 146, padding: 10, alignItems: 'flex-end' },
-  photoLabel: { color: color.surface, fontSize: 10, backgroundColor: color.forest, borderRadius: 4, paddingHorizontal: 6, paddingVertical: 4 },
-  heroCopy: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', gap: 6, padding: 13 },
-  facilityName: { flexShrink: 1, color: color.surface, fontFamily: displayFont, fontSize: 27 },
-  heroPrice: { color: color.accent, fontSize: 14, fontWeight: '800', fontVariant: ['tabular-nums'] },
-  heroUnit: { color: color.onDark, fontWeight: '500' },
-  policy: { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: -8 },
+  layout: { gap: 12 },
+  facilityPicker: { backgroundColor: color.surface, borderWidth: 1, borderColor: color.line, borderRadius: 10, overflow: 'hidden' },
+  facilityOption: { paddingHorizontal: 9, paddingVertical: 9, minHeight: 59, flexDirection: 'row',
+    alignItems: 'center', gap: 7, borderBottomWidth: 1, borderBottomColor: color.line },
+  facilityActive: { backgroundColor: color.tint },
+  facilityIcon: { backgroundColor: color.paper, width: 34, height: 34, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
+  optionCopy: { flex: 1, minWidth: 0, gap: 2 },
+  facilityOptionText: { color: color.ink, fontSize: 14, fontWeight: '800', flexShrink: 1 },
+  optionAvailability: { color: color.muted, fontSize: 12 },
+  optionPrice: { maxWidth: '42%', textAlign: 'right', color: color.ink, fontSize: 13, fontWeight: '800' },
+  showFacilities: { minHeight: 44, flexDirection: 'row', gap: 6, alignItems: 'center', paddingHorizontal: 10 },
+  dockFunds: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
+  dockWallet: { minHeight: 44, justifyContent: 'center' },
+  dockWalletText: { color: color.accent, fontWeight: '800' },
+  facilityName: { color: color.ink, fontFamily: displayFont, fontSize: 28 },
+  singleFacility: { paddingVertical: 6, gap: 2 },
+  facilityActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
+  facilityAction: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, backgroundColor: color.accent, borderRadius: 8 },
+  facilityActionText: { color: color.action, fontSize: 13, fontWeight: '800' },
   policyText: { flex: 1, color: color.muted, fontSize: 13, lineHeight: 19 },
   section: { gap: 8 },
-  sectionHeader: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', flexWrap: 'wrap', gap: 7 },
-  heading: { color: color.ink, fontFamily: displayFont, fontSize: 25 },
-  dayStrip: { gap: 7 },
-  day: { alignItems: 'center', minWidth: 68, paddingHorizontal: 9, paddingVertical: 7, gap: 1, borderWidth: 1, borderColor: color.line, borderRadius: 10, backgroundColor: color.surface },
+  sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 },
+  heading: { color: color.ink, fontFamily: displayFont, fontSize: 24 },
+  filter: { minHeight: 44, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, borderRadius: 8, backgroundColor: color.tint, gap: 6 },
+  filterActive: { backgroundColor: color.action },
+  filterText: { color: color.action, fontSize: 12, fontWeight: '800', flexShrink: 1 },
+  filterTextActive: { color: color.surface },
+  dayGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  day: { flexBasis: '22%', flexGrow: 1, alignItems: 'center', paddingHorizontal: 5, paddingVertical: 6, gap: 1, borderWidth: 1, borderColor: color.line, borderRadius: 9, backgroundColor: color.surface },
+  largeDay: { flexBasis: '45%' },
   dayActive: { backgroundColor: color.action, borderColor: color.action },
   weekday: { color: color.muted, fontSize: 12, fontWeight: '600' },
   dateParts: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'baseline', columnGap: 3 },
@@ -203,14 +284,14 @@ const styles = StyleSheet.create({
   dayCount: { color: color.muted, fontSize: 11 },
   dayOnDark: { color: color.surface },
   hours: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
-  hour: { flexGrow: 1, flexBasis: '45%', maxWidth: '100%', minHeight: 50, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 10, paddingVertical: 5, gap: 5, borderColor: color.line, borderWidth: 1, borderRadius: 9, backgroundColor: color.surface },
+  hour: { flexGrow: 1, flexBasis: '45%', minHeight: 50, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 10, paddingVertical: 5, gap: 5, borderColor: color.line, borderWidth: 1, borderRadius: 9, backgroundColor: color.surface },
   largeHour: { flexBasis: '100%' },
   hourCopy: { flexShrink: 1 },
   hourStart: { color: color.ink, fontSize: 17, fontWeight: '800', fontVariant: ['tabular-nums'] },
   hourEnd: { color: color.muted, fontSize: 12, fontVariant: ['tabular-nums'] },
+  alertTarget: { borderColor: color.action },
   hourActive: { backgroundColor: color.accent, borderColor: color.action },
   booked: { backgroundColor: color.booked },
-  empty: { gap: 6 },
   muted: { color: color.muted, fontSize: 13 },
   pressed: { opacity: 0.73 },
   dock: { backgroundColor: color.forest, paddingHorizontal: 14, paddingVertical: 10, gap: 5 },

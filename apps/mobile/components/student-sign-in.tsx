@@ -1,11 +1,10 @@
 import Feather from '@expo/vector-icons/Feather'
-import { Image } from 'expo-image'
 import { useRef, useState, type ComponentRef } from 'react'
 import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
+import { IconButton } from './student-controls'
 import { color, displayFont } from './theme'
 
-const pitch = require('../assets/football-court.webp')
 const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const codeLength = 6
 
@@ -13,9 +12,12 @@ type Props = {
   busy: boolean
   error: string
   authenticate: (email: string, token?: string) => Promise<boolean>
+  onReturnToMap: () => void
+  returnLabel?: string
+  onDemo?: () => void
 }
 
-export function StudentSignIn({ busy, error, authenticate }: Props) {
+export function StudentSignIn({ busy, error, authenticate, onReturnToMap, returnLabel = 'Haritaya dön', onDemo }: Props) {
   const [email, setEmail] = useState('')
   const [recipient, setRecipient] = useState<string>()
   const [code, setCode] = useState('')
@@ -70,47 +72,43 @@ export function StudentSignIn({ busy, error, authenticate }: Props) {
 
   return <SafeAreaView style={styles.screen}>
     <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
-        <View style={styles.brand}>
-          {!verifying && <View style={styles.photo}>
-            <Image source={pitch} style={StyleSheet.absoluteFill} contentFit="cover" accessible={false} />
-            <Text style={styles.photoLabel}>Temsili görsel</Text>
-          </View>}
-          <View style={styles.brandCopy}>
-            <View style={styles.brandIcon} accessibilityElementsHidden importantForAccessibility="no">
-              <Feather name="activity" color={color.accent} size={22} />
-            </View>
-            <View style={styles.grow}>
-              <Text style={styles.wordmark}>Zemin Senin</Text>
-              {!verifying && <Text style={styles.brandMeta}>Tesis rezervasyonu ve Kampüs Ağı</Text>}
-            </View>
-          </View>
+      <ScrollView role="main" keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
+        <View style={styles.header}>
+          <Pressable accessibilityRole="button" accessibilityLabel={returnLabel} onPress={onReturnToMap} disabled={busy}
+            style={({ pressed }) => [styles.back, pressed && styles.pressed]}>
+            <Feather name="arrow-left" size={21} color={color.action} aria-hidden />
+          </Pressable>
+          <Text maxFontSizeMultiplier={1.65} style={styles.wordmark}>Zemin Senin</Text>
         </View>
 
         <View style={styles.form}>
-          <View style={styles.intro}>
-            <Text accessibilityRole="header" style={styles.title}>{verifying ? 'Kodunu doğrula' : 'Giriş yap'}</Text>
-            <Text style={styles.body}>{verifying ? 'E-posta adresine gönderilen 6 haneli kodu gir.' : 'Davet aldığın e-posta adresine giriş kodu gönderelim.'}</Text>
-          </View>
+          {onDemo ? <>
+            <Text accessibilityRole="header" style={styles.title}>Öğrenci demosu</Text>
+            <Text style={styles.body}>Örnek hesapla haritayı keşfet, rezervasyon yap ve Kampüs Ağı’nı dene.</Text>
+            {error !== '' && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
+            <Pressable accessibilityRole="button" disabled={busy} onPress={onDemo}
+              style={({ pressed }) => [styles.primary, busy && styles.disabled, pressed && styles.pressed]}>
+              <Text style={styles.primaryText}>{busy ? 'Açılıyor…' : 'Demoyu aç'}</Text>
+            </Pressable>
+          </> : <>
+          <Text accessibilityRole="header" maxFontSizeMultiplier={1.65} style={styles.title}>{verifying ? 'Kodunu doğrula' : 'Giriş yap'}</Text>
 
           {verifying ? <>
             <View style={styles.recipient}>
+              <Feather name="mail" size={17} color={color.action} aria-hidden />
               <Text style={styles.recipientAddress} selectable>{recipient}</Text>
-              <Pressable accessibilityRole="button" accessibilityLabel="E-postayı değiştir" disabled={busy}
-                accessibilityState={{ disabled: busy }} onPress={editEmail} style={({ pressed }) => [styles.link, pressed && styles.pressed]}>
-                <Text style={styles.linkText}>Değiştir</Text>
-              </Pressable>
+              <IconButton icon="edit-2" label="E-postayı değiştir" disabled={busy} onPress={editEmail} />
             </View>
             <View style={styles.field}>
-              <Text style={styles.label}>Giriş kodu</Text>
-              <TextInput key="code" ref={input} accessibilityLabel="Giriş kodu" inputMode="numeric" autoComplete="one-time-code"
+              <Text style={styles.label}>6 haneli giriş kodu</Text>
+              <TextInput key="code" ref={input} accessibilityLabel="6 haneli giriş kodu" inputMode="numeric" autoComplete="one-time-code"
                 autoFocus value={code} editable={!busy} placeholder="000000" placeholderTextColor={color.muted}
                 onChangeText={value => { setCode(value.replace(/[^0-9]/g, '').slice(0, codeLength)); setVisibleError(false) }}
                 returnKeyType="go" onSubmitEditing={() => void submit()} style={[styles.input, styles.code]} />
             </View>
           </> : <View style={styles.field}>
-            <Text style={styles.label}>E-posta</Text>
-            <TextInput key="email" ref={input} accessibilityLabel="E-posta" inputMode="email" autoComplete="email"
+            <Text style={styles.label}>Davetli e-posta</Text>
+            <TextInput key="email" ref={input} accessibilityLabel="Davetli e-posta" inputMode="email" autoComplete="email"
               autoFocus={email.length > 0} autoCapitalize="none" autoCorrect={false} spellCheck={false} value={email} editable={!busy}
               onChangeText={value => { setEmail(value); setVisibleError(false) }} returnKeyType="go"
               onSubmitEditing={() => void submit()} style={styles.input} />
@@ -129,6 +127,7 @@ export function StudentSignIn({ busy, error, authenticate }: Props) {
             disabled={busy} onPress={() => void requestCode(true)} style={({ pressed }) => [styles.resend, pressed && styles.pressed]}>
             <Text style={styles.linkText}>{operation === 'send' ? 'Gönderiliyor…' : 'Yeni kod iste'}</Text>
           </Pressable>}
+          </>}
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -138,30 +137,23 @@ export function StudentSignIn({ busy, error, authenticate }: Props) {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.paper },
   fill: { flex: 1 },
-  grow: { flex: 1, minWidth: 0 },
-  content: { width: '100%', maxWidth: 480, alignSelf: 'center', paddingHorizontal: 18, paddingVertical: 14, gap: 21 },
-  brand: { backgroundColor: color.forest, borderRadius: 16, overflow: 'hidden' },
-  photo: { height: 148, alignItems: 'flex-end', padding: 10 },
-  photoLabel: { color: color.surface, backgroundColor: color.forest, fontSize: 10, borderRadius: 4, paddingHorizontal: 6, paddingVertical: 4 },
-  brandCopy: { flexDirection: 'row', alignItems: 'center', padding: 15, gap: 10 },
-  brandIcon: { width: 38, height: 38, borderRadius: 9, borderWidth: 1, borderColor: '#55735c', alignItems: 'center', justifyContent: 'center' },
-  wordmark: { color: color.surface, fontFamily: displayFont, fontSize: 33 },
-  brandMeta: { color: color.onDark, fontSize: 13 },
-  form: { gap: 12 },
-  intro: { gap: 4 },
+  content: { width: '100%', maxWidth: 480, alignSelf: 'center', paddingHorizontal: 16, paddingTop: 8, paddingBottom: 22, gap: 12 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  back: { width: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  wordmark: { flexShrink: 1, color: color.action, fontFamily: displayFont, fontSize: 26 },
+  form: { gap: 16, padding: 4 },
   title: { color: color.ink, fontFamily: displayFont, fontSize: 37 },
   body: { color: color.body, fontSize: 15, lineHeight: 22 },
-  recipient: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: 8, borderBottomWidth: 1, borderColor: color.line },
+  recipient: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: 8, backgroundColor: color.tint, paddingHorizontal: 9, borderRadius: 8 },
   recipientAddress: { flexGrow: 1, flexShrink: 1, color: color.ink, fontSize: 15, fontWeight: '700' },
-  link: { minHeight: 48, paddingHorizontal: 4, justifyContent: 'center' },
   linkText: { color: color.action, fontSize: 14, fontWeight: '800' },
   field: { gap: 6 },
   label: { color: color.ink, fontSize: 14, fontWeight: '700' },
   input: { minHeight: 51, backgroundColor: color.surface, color: color.ink, borderColor: '#a3b5a6', borderWidth: 1, borderRadius: 9, paddingHorizontal: 12, paddingVertical: 8, fontSize: 16 },
   code: { fontSize: 23, letterSpacing: 5, fontVariant: ['tabular-nums'] },
   error: { color: color.danger, backgroundColor: color.dangerTint, padding: 10, borderRadius: 8, fontSize: 14 },
-  primary: { backgroundColor: color.action, borderRadius: 9, minHeight: 51, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 10 },
-  primaryText: { color: color.surface, fontSize: 15, fontWeight: '800', textAlign: 'center' },
+  primary: { backgroundColor: color.forest, borderRadius: 9, minHeight: 51, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 10 },
+  primaryText: { color: color.accent, fontSize: 15, fontWeight: '800', textAlign: 'center' },
   resend: { alignSelf: 'flex-start', minHeight: 48, justifyContent: 'center' },
   disabled: { opacity: 0.55 },
   pressed: { opacity: 0.75 },
