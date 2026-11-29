@@ -171,8 +171,9 @@ export function CampusNetwork({ renderHeader, client, inbox, scrollToTop, facili
   const activeSport = explore ? selectedSport : undefined
   const activeDay = explore ? selectedDay : undefined
   const dayLabelFor = (listing: Listing) => {
-    const date = new Date(listing.starts_at)
-    return new Intl.DateTimeFormat('tr-TR', { weekday: 'short', day: 'numeric', month: 'short' }).format(date)
+    return new Intl.DateTimeFormat('tr-TR', {
+      timeZone: 'Europe/Istanbul', weekday: 'short', day: 'numeric', month: 'short',
+    }).format(Date.parse(listing.starts_at))
   }
   const availableDays = Array.from(new Set(visible.filter(open).map(dayLabelFor)))
   const active = visible.filter(item => open(item)
@@ -257,24 +258,24 @@ export function CampusNetwork({ renderHeader, client, inbox, scrollToTop, facili
       <Text accessibilityRole="header" style={styles.heading}>Takım ilanı</Text>
     </View> : networkTabs}
     {sportToggle && showSports && <View accessibilityRole="group" accessibilityLabel="İlan filtreleri" style={styles.sportFilters}>
-      {[...Array.from(availableSports).sort((a, b) => a.localeCompare(b, 'tr')), ...availableDays].map((option, index) => {
-        const isDay = index >= availableSports.size
-        const chosen = isDay ? option === activeDay : option === activeSport
-        return <Pressable key={(isDay ? 'day-' : 'sport-') + option} accessibilityRole="button" aria-pressed={chosen}
-          onPress={() => isDay ? setSelectedDay(chosen ? undefined : option) : setSelectedSport(chosen ? undefined : option)}
+      {[
+        ...(showSportFilter ? [{ kind: 'sport' as const, label: 'Tüm sporlar' }] : []),
+        ...Array.from(availableSports).sort((a, b) => a.localeCompare(b, 'tr')).map(label => ({ kind: 'sport' as const, label })),
+        ...availableDays.map(label => ({ kind: 'day' as const, label })),
+      ].map(({ kind, label }) => {
+        const isDay = kind === 'day'
+        const chosen = isDay ? label === activeDay : label === (activeSport ?? 'Tüm sporlar')
+        return <Pressable key={(isDay ? 'day-' : 'sport-') + label} accessibilityRole="button" aria-pressed={chosen}
+          onPress={() => isDay ? setSelectedDay(chosen ? undefined : label) : setSelectedSport(label === 'Tüm sporlar' ? undefined : label)}
           style={({ pressed }) => [styles.sportChip, chosen && styles.sportChipActive, pressed && styles.pressed]}>
           {chosen && <Feather name="check" size={15} color={color.action} aria-hidden />}
-          <Text style={styles.sportLabel}>{option}</Text>
+          <Text style={styles.sportLabel}>{label}</Text>
         </Pressable>
       })}
       {activeSport || activeDay ? <Pressable accessibilityRole="button" onPress={() => { setSelectedSport(undefined); setSelectedDay(undefined) }}
         style={({ pressed }) => [styles.sportChip, pressed && styles.pressed]}>
         <Text style={styles.sportLabel}>Filtreyi temizle</Text>
       </Pressable> : null}
-      {showSportFilter && <Pressable accessibilityRole="button" aria-pressed={!activeSport}
-        onPress={() => setSelectedSport(undefined)} style={[styles.sportChip, !activeSport && styles.sportChipActive]}>
-        <Text style={styles.sportLabel}>Tüm sporlar</Text>
-      </Pressable>}
     </View>}
     {(activeSport || activeDay) && !showSports && <Pressable accessibilityRole="button" accessibilityLabel="İlan filtrelerini temizle"
       onPress={() => { setSelectedSport(undefined); setSelectedDay(undefined) }}
