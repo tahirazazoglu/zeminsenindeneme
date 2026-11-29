@@ -3,7 +3,7 @@ import { useRef, useState, type ReactNode } from 'react'
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import {
   applicationLabels, dayLabel, endOfSlot, money, parseMoney, timeLabel,
-  preferredSport, type Facility, type StudentSport, type Application, type Listing, type Operations, type Reservation, type SupabaseClient,
+  preferredSport, studentSports, type Facility, type StudentSport, type Application, type Listing, type Operations, type Reservation, type SupabaseClient,
 } from '@zemin/pilot'
 import { Button, Disclosure, EmptyState, Field, IconButton, SectionTabs } from './student-controls'
 import { listingUrl, shareListing } from './share-listing'
@@ -18,7 +18,7 @@ export type NetworkSection = typeof sections[number]
 type ComposerState = Reservation | 'picker' | null
 
 type Props = {
-  renderHeader: (create?: () => void) => ReactNode
+  renderHeader: (create?: () => void, filter?: ReactNode) => ReactNode
   client: SupabaseClient
   inbox: ReturnType<typeof useTeamInbox>
   scrollToTop: () => void
@@ -127,6 +127,8 @@ function ListingComposer({ reservation, busy, close, publish }: {
 
 export function CampusNetwork({ renderHeader, client, inbox, scrollToTop, facilityFilter, sharedId, closeSharedListing, demoMode, facilities, preferredSports, clearFacilityFilter, openWallet, listings, applications, upcoming, now, balance, busy, section, setSection, composer, setComposer, openFacilities, openMap, apply, decide, publish }: Props) {
   const [conversation, setConversation] = useState<string>()
+  const [showSports, setShowSports] = useState(false)
+  const [selectedSport, setSelectedSport] = useState<string>()
   const calendar = useSlotCalendar('team')
   function openConversation(id: string) {
     setConversation(id)
@@ -159,12 +161,27 @@ export function CampusNetwork({ renderHeader, client, inbox, scrollToTop, facili
     if (section === 'Başvurularım') return myRequests.has(item.id)
     return open(item) && !item.mine && !myRequests.has(item.id) && (!facilityFilter || item.facility_id === facilityFilter.id)
   })
+  const facilitiesById = new Map(facilities.map(facility => {
+    const sport = preferredSport(facility.sport)
+    return [facility.id, { mapKey: facility.campus_map_key, sport, label: sport ? studentSports[sport] : facility.sport.trim() }]
+  }))
+  const sportLabel = (listing: Listing) => facilitiesById.get(listing.facility_id)?.label
+  const explore = section === 'Keşfet' && !sharedId && !facilityFilter
+  const activeSport = explore ? selectedSport : undefined
+  const availableSports = new Set<string>()
+  if (explore) for (const item of visible) {
+    const sport = sportLabel(item)
+    if (sport) availableSports.add(sport)
+  }
+  if (activeSport) availableSports.add(activeSport)
+  const showSportFilter = explore && (availableSports.size > 1 || !!activeSport)
   // The dashboard supplies chronological order. Put past decisions at the end.
-  const active = visible.filter(open)
-  const facilitiesById = new Map(facilities.map(facility => [facility.id, facility]))
-  const preferences = new Set<string>(preferredSports)
-  const matches = (listing: Listing) => preferences.has(preferredSport(facilitiesById.get(listing.facility_id)?.sport) ?? '')
-  const personalized = section === 'Keşfet' && !facilityFilter && active.some(matches)
+  const active = visible.filter(item => open(item) && (!activeSport || sportLabel(item) === activeSport))
+  const matches = (listing: Listing) => {
+    const sport = facilitiesById.get(listing.facility_id)?.sport
+    return sport !== undefined && preferredSports.includes(sport)
+  }
+  const personalized = explore && !activeSport && active.some(matches)
   if (personalized) active.sort((a, b) => Number(matches(b)) - Number(matches(a)) || Date.parse(a.starts_at) - Date.parse(b.starts_at))
   const ordered = [...active, ...visible.filter(item => !open(item))]
   const firstPast = active.length
@@ -217,17 +234,36 @@ export function CampusNetwork({ renderHeader, client, inbox, scrollToTop, facili
     <TeamInbox inbox={inbox} open={openConversation} />
   </View>
 
-  const emptyLabel = section === 'Keşfet' ? (facilityFilter ? 'Bu tesiste açık ilan yok' : 'Açık ilan yok')
+  const emptyLabel = section === 'Keşfet' ? (facilityFilter ? 'Bu tesiste açık ilan yok' : activeSport ? 'Bu spor dalında açık ilan yok' : 'Açık ilan yok')
     : section === 'İlanlarım' ? 'Henüz ilan açmadın' : 'Henüz başvurun yok'
   const startListing = () => setComposer(eligible.length === 1 ? eligible[0] : 'picker')
-  const showCreate = section !== 'Başvurularım' && (ordered.length > 0 || (section === 'Keşfet' && !!facilityFilter))
+  const showCreate = section !== 'Başvurularım' && (visible.length > 0 || (section === 'Keşfet' && !!facilityFilter))
+  const sportToggle = showSportFilter ? <IconButton icon="filter" label="Spor filtresi"
+    tinted={showSports || !!activeSport} expanded={showSports} onPress={() => setShowSports(current => !current)} /> : undefined
 
   return <View style={styles.stack}>
-    {renderHeader(!sharedId && showCreate ? startListing : undefined)}
+    {renderHeader(!sharedId && showCreate ? startListing : undefined, sportToggle)}
     {sharedId ? <View style={styles.subheader}>
       <IconButton label="Tüm ilanlara dön" icon="arrow-left" onPress={closeSharedListing} />
       <Text accessibilityRole="header" style={styles.heading}>Takım ilanı</Text>
     </View> : networkTabs}
+    {showSportFilter && showSports && <View accessibilityRole="group" accessibilityLabel="Spor dalı seçenekleri" style={styles.sportFilters}>
+      {[undefined, ...Array.from(availableSports).sort((a, b) => a.localeCompare(b, 'tr'))].map(sport => {
+        const chosen = sport === activeSport
+        return <Pressable key={sport ?? ''} accessibilityRole="button" aria-pressed={chosen}
+          onPress={() => setSelectedSport(sport)}
+          style={({ pressed }) => [styles.sportChip, chosen && styles.sportChipActive, pressed && styles.pressed]}>
+          {chosen && <Feather name="check" size={15} color={color.action} aria-hidden />}
+          <Text style={styles.sportLabel}>{sport ?? 'Tümü'}</Text>
+        </Pressable>
+      })}
+    </View>}
+    {activeSport && !showSports && <Pressable accessibilityRole="button" accessibilityLabel={`Spor filtresini temizle · ${activeSport}`}
+      onPress={() => setSelectedSport(undefined)}
+      style={({ pressed }) => [styles.sportChip, styles.sportChipActive, styles.appliedSport, pressed && styles.pressed]}>
+      <Text style={styles.sportLabel}>{activeSport}</Text>
+      <Feather name="x" size={16} color={color.action} aria-hidden />
+    </Pressable>}
     {section === 'Keşfet' && facilityFilter && <View style={styles.facilityFilter}>
       <View style={styles.grow}>
         <Text style={styles.title}>{facilityFilter.name}</Text>
@@ -242,7 +278,7 @@ export function CampusNetwork({ renderHeader, client, inbox, scrollToTop, facili
         <Feather name={section === 'Başvurularım' ? 'file-text' : 'users'} size={19} color={color.muted} aria-hidden />
         <Text accessibilityRole="header" style={styles.emptyTitle}>{emptyLabel}</Text>
       </View>
-      {section === 'Keşfet' && facilityFilter
+      {activeSport ? null : section === 'Keşfet' && facilityFilter
         ? <Button label="Tüm ilanları gör" secondary onPress={clearFacilityFilter} />
         : section === 'Başvurularım'
           ? <Button label="Açık ilanları gör" secondary onPress={() => switchSection('Keşfet')} />
@@ -255,7 +291,7 @@ export function CampusNetwork({ renderHeader, client, inbox, scrollToTop, facili
       const incoming = requestsByListing.get(item.id) ?? []
       const isOpen = open(item)
       const remaining = Math.max(0, item.capacity - item.filled)
-      const mapKey = facilitiesById.get(item.facility_id)?.campus_map_key
+      const mapKey = facilitiesById.get(item.facility_id)?.mapKey
       const canAddToCalendar = isOpen && request?.status === 'accepted'
       return <View key={item.id} style={styles.listingGroup}>
         {index === firstPast && <Text accessibilityRole="header" style={styles.historyTitle}>
@@ -324,6 +360,12 @@ const styles = StyleSheet.create({
   body: { color: color.body, fontSize: 15, lineHeight: 21 },
   facilityFilter: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: color.line, paddingLeft: 10, borderRadius: 9, backgroundColor: color.tint },
   filterClose: { width: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  sportFilters: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  sportChip: { minWidth: 44, minHeight: 44, maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: 6,
+    paddingHorizontal: 11, paddingVertical: 5, borderWidth: 1, borderColor: color.line, borderRadius: 8 },
+  sportChipActive: { borderColor: color.action, backgroundColor: color.tint },
+  appliedSport: { alignSelf: 'flex-start' },
+  sportLabel: { flexShrink: 1, color: color.ink, fontWeight: '700', fontSize: 13 },
   subheader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   empty: { gap: 10, paddingVertical: 10 },
   emptyTitle: { flexShrink: 1, color: color.muted, fontSize: 15, fontWeight: '700' },

@@ -1,4 +1,4 @@
-import { ActivityIndicator, AppState, BackHandler, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, AppState, BackHandler, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import Feather from '@expo/vector-icons/Feather'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Link, router, useLocalSearchParams } from 'expo-router'
@@ -48,6 +48,7 @@ const tabIcons = {
 } satisfies Record<Tab, ComponentProps<typeof Feather>['name']>
 
 export default function StudentApp() {
+  const { width } = useWindowDimensions()
   const { facility: requestedFacility, ilan } = useLocalSearchParams<{ facility?: string; ilan?: string | string[] }>()
   const requestedListing = Array.isArray(ilan) ? ilan[0] : ilan
   const { member, email, data, error, busy, authenticate, refresh, act, signOut } = usePilot(client, createStudentRequestId)
@@ -612,9 +613,11 @@ export default function StudentApp() {
                 createListing={item => { setNetworkFacility(undefined); setComposer(item); setTab('Kampüs Ağı') }}
                 openListings={() => openNetwork('İlanlarım')} cancel={reviewCancellation} />}
 
-              {contentTab === 'Kampüs Ağı' && client && <CampusNetwork renderHeader={create => <View style={styles.toolbar}>
-                <Text accessibilityRole="header" maxFontSizeMultiplier={1.65} style={styles.pageTitle}>Kampüs Ağı</Text>
+              {contentTab === 'Kampüs Ağı' && client && <CampusNetwork renderHeader={(create, filter) => <View style={styles.toolbar}>
+                <Text accessibilityRole="header" maxFontSizeMultiplier={1.65}
+                  style={[styles.pageTitle, !!filter && width < 350 && styles.compactNetworkTitle]}>Kampüs Ağı</Text>
                 <View style={styles.toolbarActions}>
+                  {filter}
                   {create && <IconButton icon="plus" label="İlan aç" onPress={create} disabled={busy || !!confirmation} tinted />}
                   {profileButton}
                 </View>
@@ -744,6 +747,7 @@ const styles = StyleSheet.create({
   campusTitle: { fontWeight: '800', fontSize: 15, color: color.ink },
   campusNote: { color: color.muted, fontSize: 13 },
   pageTitle: { color: color.ink, flexShrink: 1, fontFamily: displayFont, fontSize: 38, letterSpacing: -.4 },
+  compactNetworkTitle: { fontSize: 33 },
   title: { color: color.ink, fontSize: 19, fontWeight: '700' },
   body: { color: color.body, fontSize: 15, lineHeight: 22 },
   small: { color: color.muted, fontSize: 13, lineHeight: 19 },

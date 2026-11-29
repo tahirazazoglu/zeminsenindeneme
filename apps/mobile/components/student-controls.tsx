@@ -11,15 +11,16 @@ export function Button({ label, onPress, disabled, secondary }: { label: string;
   </Pressable>
 }
 
-export function IconButton({ icon, label, onPress, disabled, busy, tinted }: {
+export function IconButton({ icon, label, onPress, disabled, busy, expanded, tinted }: {
   icon: ComponentProps<typeof Feather>['name']
   label: string
   onPress: () => void
   disabled?: boolean
   busy?: boolean
+  expanded?: boolean
   tinted?: boolean
 }) {
-  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ busy, disabled }}
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ busy, disabled }} aria-expanded={expanded}
     onPress={onPress} disabled={disabled}
     style={({ pressed }) => [styles.iconButton, tinted && styles.secondary, disabled && styles.disabled, pressed && styles.pressed]}>
     {busy ? <ActivityIndicator size="small" color={color.action} />

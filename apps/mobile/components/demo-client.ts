@@ -11,14 +11,17 @@ const day = 24 * hour
 export function createDemoClient() {
   const now = Date.now()
   const tomorrow = Math.floor((now + 3 * hour) / day) * day + day - 3 * hour
+  const slotStart = (offset: number, time: number) => new Date(tomorrow + offset * day + time * hour).toISOString()
+  const practice = { offset: 1, time: 18 }
   const facilities: Facility[] = [
     { id: 'demo-football', name: 'Vadi Halı Saha', sport: 'Halı saha', campus_map_key: 'vadi-football', price: 60000, advance_days: 7, cancel_minutes: 120 },
     { id: 'demo-tennis', name: 'Vadi Tenis Kortları', sport: 'Tenis', campus_map_key: 'vadi-tennis', price: 20000, advance_days: 7, cancel_minutes: 60 },
   ]
   const slots: Slot[] = Array.from({ length: 4 }, (_, offset) => [16, 17, 18, 19].flatMap(time => facilities.map(facility => ({
     id: `${facility.id}-${offset}-${time}`, facility: facility.id, facility_name: facility.name,
-    starts_at: new Date(tomorrow + offset * day + time * hour).toISOString(),
-    price: facility.price, published: true, booked: offset === 0 && time === 17,
+    starts_at: slotStart(offset, time),
+    price: facility.price, published: true,
+    booked: (offset === 0 && time === 17) || (offset === practice.offset && time === practice.time && facility.id === facilities[1].id),
   })))).flat()
   const listings: Listing[] = [
     { id: 'demo-match', reservation: 'demo-match-booking', facility_id: facilities[0].id, facility_name: facilities[0].name,
@@ -27,6 +30,9 @@ export function createDemoClient() {
     { id: 'demo-tennis-team', reservation: 'demo-team-booking', facility_id: facilities[1].id, facility_name: facilities[1].name,
       starts_at: slots[3].starts_at, owner_name: 'Can K.', description: 'Çiftler tenisi için bir oyuncu arıyoruz.',
       capacity: 2, filled: 1, price: 3500, mine: false, status: 'open' },
+    { id: 'demo-tennis-practice', reservation: 'demo-practice-booking', facility_id: facilities[1].id, facility_name: facilities[1].name,
+      starts_at: slotStart(practice.offset, practice.time), owner_name: 'Selin A.',
+      description: 'Akşam antrenmanı için bir tenis partneri arıyorum.', capacity: 1, filled: 0, price: 5000, mine: false, status: 'open' },
   ]
   const data: Dashboard = {
     profile: { id: studentId, name: 'Deniz Yılmaz', role: 'student' }, balance: 150000, preferred_sports: ['football'],
