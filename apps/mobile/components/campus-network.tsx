@@ -129,6 +129,7 @@ export function CampusNetwork({ renderHeader, client, inbox, scrollToTop, facili
   const [conversation, setConversation] = useState<string>()
   const [showSports, setShowSports] = useState(false)
   const [selectedSport, setSelectedSport] = useState<string>()
+  const [selectedDay, setSelectedDay] = useState<string>()
   const calendar = useSlotCalendar('team')
   function openConversation(id: string) {
     setConversation(id)
@@ -168,6 +169,15 @@ export function CampusNetwork({ renderHeader, client, inbox, scrollToTop, facili
   const sportLabel = (listing: Listing) => facilitiesById.get(listing.facility_id)?.label
   const explore = section === 'Keşfet' && !sharedId && !facilityFilter
   const activeSport = explore ? selectedSport : undefined
+  const activeDay = explore ? selectedDay : undefined
+  const dayLabelFor = (listing: Listing) => {
+    const date = new Date(listing.starts_at)
+    return new Intl.DateTimeFormat('tr-TR', { weekday: 'short', day: 'numeric', month: 'short' }).format(date)
+  }
+  const availableDays = Array.from(new Set(visible.filter(open).map(dayLabelFor)))
+  const active = visible.filter(item => open(item)
+    && (!activeSport || sportLabel(item) === activeSport)
+    && (!activeDay || dayLabelFor(item) === activeDay))
   const availableSports = new Set<string>()
   if (explore) for (const item of visible) {
     const sport = sportLabel(item)
@@ -176,7 +186,6 @@ export function CampusNetwork({ renderHeader, client, inbox, scrollToTop, facili
   if (activeSport) availableSports.add(activeSport)
   const showSportFilter = explore && (availableSports.size > 1 || !!activeSport)
   // The dashboard supplies chronological order. Put past decisions at the end.
-  const active = visible.filter(item => open(item) && (!activeSport || sportLabel(item) === activeSport))
   const matches = (listing: Listing) => {
     const sport = facilitiesById.get(listing.facility_id)?.sport
     return sport !== undefined && preferredSports.includes(sport)
@@ -238,8 +247,8 @@ export function CampusNetwork({ renderHeader, client, inbox, scrollToTop, facili
     : section === 'İlanlarım' ? 'Henüz ilan açmadın' : 'Henüz başvurun yok'
   const startListing = () => setComposer(eligible.length === 1 ? eligible[0] : 'picker')
   const showCreate = section !== 'Başvurularım' && (visible.length > 0 || (section === 'Keşfet' && !!facilityFilter))
-  const sportToggle = showSportFilter ? <IconButton icon="filter" label="Spor filtresi"
-    tinted={showSports || !!activeSport} expanded={showSports} onPress={() => setShowSports(current => !current)} /> : undefined
+  const sportToggle = showSportFilter || availableDays.length > 1 ? <IconButton icon="filter" label="Spor ve gün filtresi"
+    tinted={showSports || !!activeSport || !!activeDay} expanded={showSports} onPress={() => setShowSports(current => !current)} /> : undefined
 
   return <View style={styles.stack}>
     {renderHeader(!sharedId && showCreate ? startListing : undefined, sportToggle)}
@@ -247,21 +256,30 @@ export function CampusNetwork({ renderHeader, client, inbox, scrollToTop, facili
       <IconButton label="Tüm ilanlara dön" icon="arrow-left" onPress={closeSharedListing} />
       <Text accessibilityRole="header" style={styles.heading}>Takım ilanı</Text>
     </View> : networkTabs}
-    {showSportFilter && showSports && <View accessibilityRole="group" accessibilityLabel="Spor dalı seçenekleri" style={styles.sportFilters}>
-      {[undefined, ...Array.from(availableSports).sort((a, b) => a.localeCompare(b, 'tr'))].map(sport => {
-        const chosen = sport === activeSport
-        return <Pressable key={sport ?? ''} accessibilityRole="button" aria-pressed={chosen}
-          onPress={() => setSelectedSport(sport)}
+    {sportToggle && showSports && <View accessibilityRole="group" accessibilityLabel="İlan filtreleri" style={styles.sportFilters}>
+      {[...Array.from(availableSports).sort((a, b) => a.localeCompare(b, 'tr')), ...availableDays].map((option, index) => {
+        const isDay = index >= availableSports.size
+        const chosen = isDay ? option === activeDay : option === activeSport
+        return <Pressable key={(isDay ? 'day-' : 'sport-') + option} accessibilityRole="button" aria-pressed={chosen}
+          onPress={() => isDay ? setSelectedDay(chosen ? undefined : option) : setSelectedSport(chosen ? undefined : option)}
           style={({ pressed }) => [styles.sportChip, chosen && styles.sportChipActive, pressed && styles.pressed]}>
           {chosen && <Feather name="check" size={15} color={color.action} aria-hidden />}
-          <Text style={styles.sportLabel}>{sport ?? 'Tümü'}</Text>
+          <Text style={styles.sportLabel}>{option}</Text>
         </Pressable>
       })}
+      {activeSport || activeDay ? <Pressable accessibilityRole="button" onPress={() => { setSelectedSport(undefined); setSelectedDay(undefined) }}
+        style={({ pressed }) => [styles.sportChip, pressed && styles.pressed]}>
+        <Text style={styles.sportLabel}>Filtreyi temizle</Text>
+      </Pressable> : null}
+      {showSportFilter && <Pressable accessibilityRole="button" aria-pressed={!activeSport}
+        onPress={() => setSelectedSport(undefined)} style={[styles.sportChip, !activeSport && styles.sportChipActive]}>
+        <Text style={styles.sportLabel}>Tüm sporlar</Text>
+      </Pressable>}
     </View>}
-    {activeSport && !showSports && <Pressable accessibilityRole="button" accessibilityLabel={`Spor filtresini temizle · ${activeSport}`}
-      onPress={() => setSelectedSport(undefined)}
+    {(activeSport || activeDay) && !showSports && <Pressable accessibilityRole="button" accessibilityLabel="İlan filtrelerini temizle"
+      onPress={() => { setSelectedSport(undefined); setSelectedDay(undefined) }}
       style={({ pressed }) => [styles.sportChip, styles.sportChipActive, styles.appliedSport, pressed && styles.pressed]}>
-      <Text style={styles.sportLabel}>{activeSport}</Text>
+      <Text style={styles.sportLabel}>{[activeSport, activeDay].filter(Boolean).join(' · ')}</Text>
       <Feather name="x" size={16} color={color.action} aria-hidden />
     </Pressable>}
     {section === 'Keşfet' && facilityFilter && <View style={styles.facilityFilter}>
