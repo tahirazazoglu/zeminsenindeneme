@@ -13,10 +13,18 @@
     "db:test": "node scripts/test-database.mjs",
     "db:seed": "node scripts/seed-local.mjs",
     "db:stop": "supabase stop",
-    "db:test-api": "node scripts/test-api.mjs"
+    "db:test-api": "node scripts/test-api.mjs",
+    "postinstall": "npm run campus:viewer",
+    "campus:data": "node scripts/build-campus-data.mjs",
+    "campus:test": "node scripts/test-campus.mjs",
+    "campus:viewer": "node scripts/build-campus-viewer.mjs"
   },
   "devDependencies": {
     "pg": "^8.16.3",
     "supabase": "2.99.0"
+  },
+  "dependencies": {
+    "esbuild": "0.28.2",
+    "maplibre-gl": "6.20.0"
   }
 }
