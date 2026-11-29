@@ -244,7 +244,10 @@ export function CampusNetwork({ renderHeader, client, inbox, scrollToTop, facili
     <TeamInbox inbox={inbox} open={openConversation} />
   </View>
 
-  const emptyLabel = section === 'Keşfet' ? (facilityFilter ? 'Bu tesiste açık ilan yok' : activeSport ? 'Bu spor dalında açık ilan yok' : 'Açık ilan yok')
+  const emptyLabel = section === 'Keşfet' ? (facilityFilter ? 'Bu tesiste açık ilan yok'
+    : activeSport && activeDay ? 'Bu spor ve günde açık ilan yok'
+      : activeSport ? 'Bu spor dalında açık ilan yok'
+        : activeDay ? 'Bu günde açık ilan yok' : 'Açık ilan yok')
     : section === 'İlanlarım' ? 'Henüz ilan açmadın' : 'Henüz başvurun yok'
   const startListing = () => setComposer(eligible.length === 1 ? eligible[0] : 'picker')
   const showCreate = section !== 'Başvurularım' && (visible.length > 0 || (section === 'Keşfet' && !!facilityFilter))
@@ -297,7 +300,10 @@ export function CampusNetwork({ renderHeader, client, inbox, scrollToTop, facili
         <Feather name={section === 'Başvurularım' ? 'file-text' : 'users'} size={19} color={color.muted} aria-hidden />
         <Text accessibilityRole="header" style={styles.emptyTitle}>{emptyLabel}</Text>
       </View>
-      {activeSport ? null : section === 'Keşfet' && facilityFilter
+      {activeSport || activeDay ? <Pressable accessibilityRole="button" onPress={() => { setSelectedSport(undefined); setSelectedDay(undefined) }}
+        style={({ pressed }) => [styles.sportChip, pressed && styles.pressed]}>
+        <Text style={styles.sportLabel}>Filtreleri temizle</Text>
+      </Pressable> : section === 'Keşfet' && facilityFilter
         ? <Button label="Tüm ilanları gör" secondary onPress={clearFacilityFilter} />
         : section === 'Başvurularım'
           ? <Button label="Açık ilanları gör" secondary onPress={() => switchSection('Keşfet')} />
