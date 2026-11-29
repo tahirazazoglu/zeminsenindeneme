@@ -51,6 +51,10 @@ Terminalde yazan ağ adresini aynı Wi-Fi ağına bağlı iPhone veya Android’
 
 `npm run demo:web:build` yalnızca `dist/demo` klasörüne statik web çıktısı hazırlar. Başka bir ağdan açılacak bir sunum için bu klasörü HTTPS üzerinden sunun ve `/campus` gibi istemci rotalarını `index.html` dosyasına yönlendirin.
 
+**Kampüs Ağı** paylaşımı doğrudan açık ilana gider. Pilot bağlantıları öğrenci oturumu ister. Telefon demosunda paylaşımı örnek ilanlarla deneyebilirsiniz. Demo sırasında oluşturulan ilanlar yalnızca açıldıkları oturumda bulunur.
+
+Kurulu iOS ve Android sürümlerinin tarayıcıda da açılabilen bağlantılar paylaşması için mobil derlemede `EXPO_PUBLIC_WEB_URL` değişkenini aynı pilot veritabanına bağlı web uygulamasının HTTPS adresine ayarlayın. Bu ayar olmadan native paylaşım, uygulama bağlantısını kullanır.
+
 ## Git dalları
 
 | Dal | Kapsam | Temel |

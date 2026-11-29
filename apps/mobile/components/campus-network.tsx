@@ -1,11 +1,12 @@
 import Feather from '@expo/vector-icons/Feather'
-import { useState, type ReactNode } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { useRef, useState, type ReactNode } from 'react'
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import {
   applicationLabels, dayLabel, endOfSlot, money, parseMoney, timeLabel,
   preferredSport, type Facility, type StudentSport, type Application, type Listing, type Operations, type Reservation, type SupabaseClient,
 } from '@zemin/pilot'
 import { Button, Disclosure, EmptyState, Field, IconButton, SectionTabs } from './student-controls'
+import { listingUrl, shareListing } from './share-listing'
 import { TeamConversation, TeamInbox } from './team-messages'
 import type { useTeamInbox } from './use-team-inbox'
 import { color, displayFont } from './theme'
@@ -21,6 +22,9 @@ type Props = {
   inbox: ReturnType<typeof useTeamInbox>
   scrollToTop: () => void
   facilityFilter?: { id: string; name: string }
+  sharedId?: string
+  closeSharedListing: () => void
+  demoMode: boolean
   facilities: Facility[]
   preferredSports: StudentSport[]
   clearFacilityFilter: () => void
@@ -43,6 +47,37 @@ type Props = {
 
 function schedule(startsAt: string) {
   return `${dayLabel(startsAt)} · ${timeLabel(startsAt)}–${timeLabel(endOfSlot(startsAt))}`
+}
+
+function ListingShare({ id, facility }: { id: string; facility: string }) {
+  const sharing = useRef(false)
+  const [status, setStatus] = useState<'copied' | 'error' | { url: string }>()
+
+  async function share() {
+    if (sharing.current) return
+    sharing.current = true
+    setStatus(undefined)
+    try {
+      const url = listingUrl(id)
+      const result = await shareListing(url)
+      if (result === 'copied') setStatus('copied')
+      else if (result === 'manual') setStatus({ url })
+    } catch {
+      setStatus('error')
+    } finally {
+      sharing.current = false
+    }
+  }
+
+  return <>
+    <IconButton icon="share-2" label={`${facility} ilanını paylaş`} onPress={() => void share()} />
+    {status === 'copied' && <Text style={styles.shareFeedback} role="status" accessibilityLiveRegion="polite">Bağlantı kopyalandı.</Text>}
+    {status === 'error' && <Text style={[styles.shareFeedback, styles.error]} role="alert">Bağlantı paylaşılamadı. Tekrar dene.</Text>}
+    {typeof status === 'object' && <View style={styles.shareFeedback}>
+      <Text style={styles.muted} role="status" accessibilityLiveRegion="polite">Bağlantıyı seçip kopyala.</Text>
+      <TextInput accessibilityLabel="İlan bağlantısı" editable={false} selectTextOnFocus value={status.url} style={styles.shareLink} />
+    </View>}
+  </>
 }
 
 function ListingComposer({ reservation, busy, close, publish }: {
@@ -88,7 +123,7 @@ function ListingComposer({ reservation, busy, close, publish }: {
   </View>
 }
 
-export function CampusNetwork({ renderHeader, client, inbox, scrollToTop, facilityFilter, facilities, preferredSports, clearFacilityFilter, openWallet, listings, applications, upcoming, now, balance, busy, section, setSection, composer, setComposer, openFacilities, apply, decide, publish }: Props) {
+export function CampusNetwork({ renderHeader, client, inbox, scrollToTop, facilityFilter, sharedId, closeSharedListing, demoMode, facilities, preferredSports, clearFacilityFilter, openWallet, listings, applications, upcoming, now, balance, busy, section, setSection, composer, setComposer, openFacilities, apply, decide, publish }: Props) {
   const [conversation, setConversation] = useState<string>()
   function openConversation(id: string) {
     setConversation(id)
@@ -116,6 +151,7 @@ export function CampusNetwork({ renderHeader, client, inbox, scrollToTop, facili
 
   const open = (item: Listing) => item.status === 'open' && Date.parse(item.starts_at) > now
   const visible = listings.filter(item => {
+    if (sharedId) return item.id === sharedId && open(item)
     if (section === 'İlanlarım') return item.mine
     if (section === 'Başvurularım') return myRequests.has(item.id)
     return open(item) && !item.mine && !myRequests.has(item.id) && (!facilityFilter || item.facility_id === facilityFilter.id)
@@ -184,8 +220,11 @@ export function CampusNetwork({ renderHeader, client, inbox, scrollToTop, facili
   const showCreate = section !== 'Başvurularım' && (ordered.length > 0 || (section === 'Keşfet' && !!facilityFilter))
 
   return <View style={styles.stack}>
-    {renderHeader(showCreate ? startListing : undefined)}
-    {networkTabs}
+    {renderHeader(!sharedId && showCreate ? startListing : undefined)}
+    {sharedId ? <View style={styles.subheader}>
+      <IconButton label="Tüm ilanlara dön" icon="arrow-left" onPress={closeSharedListing} />
+      <Text accessibilityRole="header" style={styles.heading}>Takım ilanı</Text>
+    </View> : networkTabs}
     {section === 'Keşfet' && facilityFilter && <View style={styles.facilityFilter}>
       <View style={styles.grow}>
         <Text style={styles.title}>{facilityFilter.name}</Text>
@@ -194,7 +233,8 @@ export function CampusNetwork({ renderHeader, client, inbox, scrollToTop, facili
         <Feather name="x" size={19} color={color.action} aria-hidden />
       </Pressable>
     </View>}
-    {ordered.length === 0 && <View style={styles.empty}>
+    {sharedId && ordered.length === 0 && <EmptyState icon="users" title="Bu ilan artık açık değil" />}
+    {!sharedId && ordered.length === 0 && <View style={styles.empty}>
       <View style={styles.subheader}>
         <Feather name={section === 'Başvurularım' ? 'file-text' : 'users'} size={19} color={color.muted} aria-hidden />
         <Text accessibilityRole="header" style={styles.emptyTitle}>{emptyLabel}</Text>
@@ -234,6 +274,7 @@ export function CampusNetwork({ renderHeader, client, inbox, scrollToTop, facili
             </View>
             {!item.mine && !request && isOpen && remaining > 0 && <Button label="Başvur"
               disabled={busy || balance < item.price} onPress={() => apply(item)} />}
+            {isOpen && (!demoMode || !item.mine) && <ListingShare id={item.id} facility={item.facility_name} />}
           </View>
           {!item.mine && !request && isOpen && remaining > 0 && balance < item.price && (
             <View style={styles.actions}>
@@ -291,6 +332,8 @@ const styles = StyleSheet.create({
   listingHead: { flexDirection: 'row', alignItems: 'flex-start', flexWrap: 'wrap', gap: 8 },
   listingStatus: { color: color.action, backgroundColor: color.tint, borderRadius: 5, paddingHorizontal: 7, paddingVertical: 4, fontSize: 12, fontWeight: '700' },
   listingFoot: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
+  shareFeedback: { flexBasis: '100%', color: color.action, fontSize: 13 },
+  shareLink: { color: color.ink, borderWidth: 1, borderColor: color.line, borderRadius: 8, paddingHorizontal: 9, minHeight: 44, fontSize: 16 },
   amount: { color: color.ink, fontSize: 16, fontWeight: '800', fontVariant: ['tabular-nums'] },
   request: { gap: 5, paddingVertical: 2 },
   requestLabel: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 },

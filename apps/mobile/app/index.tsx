@@ -48,7 +48,8 @@ const tabIcons = {
 } satisfies Record<Tab, ComponentProps<typeof Feather>['name']>
 
 export default function StudentApp() {
-  const { facility: requestedFacility } = useLocalSearchParams<{ facility?: string }>()
+  const { facility: requestedFacility, ilan } = useLocalSearchParams<{ facility?: string; ilan?: string | string[] }>()
+  const requestedListing = Array.isArray(ilan) ? ilan[0] : ilan
   const { member, email, data, error, busy, authenticate, refresh, act, signOut } = usePilot(client, createStudentRequestId)
   const [tab, setTab] = useState<StudentPage>('Harita')
   const navigationKeys = useTabKeyboard(tab)
@@ -116,10 +117,21 @@ export default function StudentApp() {
   const resetBooking = booking.reset
   const bookingRequest = useRef<string | null>(null)
   const [bookingUnavailable, setBookingUnavailable] = useState(false)
+  const studentReady = data?.profile.role === 'student'
+
+  useEffect(() => {
+    if (!requestedListing || !studentReady) return
+    setNetworkFacility(undefined)
+    setNetworkSection('Keşfet')
+    setComposer(null)
+    setConfirmation(null)
+    setTab('Kampüs Ağı')
+    scroll.current?.scrollTo({ y: 0, animated: false })
+  }, [requestedListing, studentReady])
 
   useEffect(() => {
     if (!requestedFacility) bookingRequest.current = null
-    else if (data?.profile.role === 'student' && bookingRequest.current !== requestedFacility) {
+    else if (!requestedListing && data?.profile.role === 'student' && bookingRequest.current !== requestedFacility) {
       bookingRequest.current = requestedFacility
       if (data.facilities.some(facility => facility.id === requestedFacility)) {
         booking.selectFacility(requestedFacility)
@@ -129,7 +141,7 @@ export default function StudentApp() {
       setTab('Tesisler')
       router.setParams({ facility: undefined })
     }
-  }, [requestedFacility, data, booking.selectFacility])
+  }, [requestedFacility, requestedListing, data, booking.selectFacility])
 
   useEffect(() => {
     if (!member) {
@@ -154,12 +166,12 @@ export default function StudentApp() {
 
   useEffect(() => {
     if (!member || !signInTarget) return
-    if (!requestedFacility) {
+    if (!requestedFacility && !requestedListing) {
       if (signInTarget === 'Tesisler') setFacilityView('Rezervasyon')
       setTab(signInTarget)
     }
     setSignInTarget(null)
-  }, [member, signInTarget, requestedFacility])
+  }, [member, signInTarget, requestedFacility, requestedListing])
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', state => {
@@ -363,7 +375,12 @@ export default function StudentApp() {
       setSignInTarget(page)
       return
     }
+    closeSharedListing()
     setTab(page)
+  }
+
+  function closeSharedListing() {
+    if (requestedListing) router.setParams({ ilan: undefined })
   }
 
   function openFacilityMap(facilityId: string) {
@@ -423,12 +440,12 @@ export default function StudentApp() {
     .sort((a, b) => Date.parse(a.starts_at) - Date.parse(b.starts_at)) ?? []
   const history = data?.reservations.filter(item => item.status === 'cancelled' || Date.parse(item.starts_at) <= now) ?? []
 
-  if (client && member === null && (signInTarget || requestedFacility)) {
+  if (client && member === null && (signInTarget || requestedFacility || requestedListing)) {
     return <StudentSignIn busy={busy} error={error} authenticate={authenticate}
       onDemo={demoMode ? () => { void authenticate(demoEmail, demoCode) } : undefined}
       returnLabel={tab === 'Tesisler' ? 'Tesislere dön' : signInTarget === 'Fırsatlar' ? 'Fırsatlara dön' : undefined} onReturnToMap={() => {
       setSignInTarget(null)
-      if (requestedFacility) router.setParams({ facility: undefined })
+      if (requestedFacility || requestedListing) router.setParams({ facility: undefined, ilan: undefined })
       if (tab !== 'Tesisler') setTab(signInTarget === 'Fırsatlar' ? 'Fırsatlar' : 'Harita')
     }} />
   }
@@ -579,6 +596,7 @@ export default function StudentApp() {
                   {profileButton}
                 </View>
               </View>} client={client} inbox={teamInbox} facilityFilter={filteredFacility}
+                sharedId={requestedListing} closeSharedListing={closeSharedListing} demoMode={demoMode}
                 facilities={data.facilities} preferredSports={data.preferred_sports ?? []}
                 clearFacilityFilter={() => setNetworkFacility(undefined)} openWallet={() => setWalletOpen(true)}
                 scrollToTop={() => requestAnimationFrame(() => scroll.current?.scrollTo({ y: 0, animated: false }))}
