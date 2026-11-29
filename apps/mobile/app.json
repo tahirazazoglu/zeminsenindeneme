@@ -8,6 +8,17 @@
     "ios": {"bundleIdentifier": "app.zeminsenin.pilot"},
     "android": {"package": "app.zeminsenin.pilot"},
     "web": {"bundler": "metro"},
-    "plugins": ["expo-router", "expo-secure-store"]
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-notifications",
+      ["expo-location", {
+        "locationWhenInUsePermission": "Çiftlikköy Kampüsü’nde seçtiğin tesise yaya rotası oluşturmak için konumunu kullan.",
+        "locationAlwaysAndWhenInUsePermission": false,
+        "locationAlwaysPermission": false,
+        "locationFullAccuracyPermission": false,
+        "motionUsagePermission": false
+      }]
+    ]
   }
 }

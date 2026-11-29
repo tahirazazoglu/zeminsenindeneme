@@ -3,7 +3,8 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { messages, type Dashboard, type Operations } from './index'
 
 export function usePilot(client: SupabaseClient | null, requestId: () => string) {
-  const [member, setMember] = useState<string | null | undefined>(client ? undefined : null)
+  const [identity, setIdentity] = useState<{ id: string; email?: string } | null | undefined>(client ? undefined : null)
+  const member = identity ? identity.id : identity
   const [data, setData] = useState<Dashboard | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -14,7 +15,7 @@ export function usePilot(client: SupabaseClient | null, requestId: () => string)
   useEffect(() => {
     if (!client) return
     const { data: { subscription } } = client.auth.onAuthStateChange((_event, session) => {
-      setMember(session?.user.id ?? null)
+      setIdentity(session ? { id: session.user.id, email: session.user.email } : null)
     })
     return () => subscription.unsubscribe()
   }, [client])
@@ -28,6 +29,7 @@ export function usePilot(client: SupabaseClient | null, requestId: () => string)
     else {
       setData(dashboard as Dashboard)
       setError('')
+      return dashboard as Dashboard
     }
   }, [client, member])
 
@@ -101,10 +103,11 @@ export function usePilot(client: SupabaseClient | null, requestId: () => string)
   }
 
   async function signOut() {
-    if (running.current) return
-    const result = await client?.auth.signOut({ scope: 'local' })
-    if (result?.error) setError('Oturum kapatılamadı. Yeniden deneyin.')
+    if (running.current || !client) return false
+    const result = await client.auth.signOut({ scope: 'local' })
+    if (result.error) setError('Oturum kapatılamadı. Yeniden deneyin.')
+    return !result.error
   }
 
-  return { member, data: data?.profile.id === member ? data : null, error, busy, authenticate, refresh, act, signOut }
+  return { member, email: identity?.email, data: data?.profile.id === member ? data : null, error, busy, authenticate, refresh, act, signOut }
 }

@@ -12,6 +12,7 @@ supabase/.branches/
 
 apps/staff/next-env.d.ts
 apps/mobile/expo-env.d.ts
+apps/mobile/campus/viewer.generated.json
 
 # Project-local agent skills are installed from their upstream repositories.
 /.agents/skills/

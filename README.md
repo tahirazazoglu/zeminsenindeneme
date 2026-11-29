@@ -3,6 +3,7 @@
 Üniversite tesisi rezervasyonu ve rezervasyona bağlı Kampüs Ağı için kapalı pilot.
 Öğrenciler iOS ve Android uygulamasını, tesis görevlileri web panelini kullanır.
 Pilot tesisleri, hesapları ve cüzdanı örnek verilerle çalışır.
+Çiftlikköy kampüs haritası gerçek coğrafi veriyle çalışır ve oturum açmadan kullanılabilir.
 
 | Dizin | Sorumluluk |
 |---|---|
@@ -35,6 +36,50 @@ Yerel öğrenci hesapları `ogrenci1@example.com` ve `ogrenci2@example.com`, gö
 
 `db:seed` test hesaplarını, tesisleri ve yaklaşan örnek saatleri sağlar. Var olan bakiye ve kuralları sıfırlamaz. Eksik istemci ortam dosyalarını oluşturur. İstemciye yalnız yayımlanabilir Supabase anahtarı verilir.
 
+## Telefon sunum demosu
+
+```sh
+npm ci
+npm run demo:web
+```
+
+Terminalde yazan ağ adresini aynı Wi-Fi ağına bağlı iPhone veya Android’de açın. Başlangıç ekranındaki **Demoyu aç** düğmesi örnek öğrenci oturumunu başlatır. Burada 3D kampüs, tesis saatleri, rezervasyon, takım ilanları, hazır mesajlar ve fırsat kodu denenebilir. İşlemler tarayıcı oturumunda örnek veri üzerinde çalışır. Sayfayı yeniden yüklemek demoyu sıfırlar.
+
+`npm run demo:web:build` yalnızca `dist/demo` klasörüne statik web çıktısı hazırlar. Başka bir ağdan açılacak bir sunum için bu klasörü HTTPS üzerinden sunun ve `/campus` gibi istemci rotalarını `index.html` dosyasına yönlendirin.
+
+## Çiftlikköy kampüs haritası
+
+Uygulama **Harita** sekmesinde açılır. Haritadaki **Rezervasyon yap** bağlantısı tesis rezervasyonuna, **Kampüs Ağı** ise takım ilanlarına ve başvurulara götürür. Misafirler haritayı ve **Tesisler → Kampüs rehberi** görünümünü oturum açmadan kullanabilir. Rehber, haritadaki spor tesislerini kategoriye göre filtreler. **Rezervasyon** görünümü tesis adını, saatlik test ücretini ve ilk boş saati birlikte gösterir. Rezervasyon ve ilan işlemleri için giriş gerekir. Harita, Expo web önizlemesindeki [`/campus`](http://127.0.0.1:8081/campus) adresinden doğrudan açılır. Harita geometrisi, arazi ve yaya ağı uygulamaya dahildir. WebGL kullanılamadığında aynı geometri düz haritada gösterilir.
+
+- Bina tabanları, açık spor alanları ve yürüyüş ağı [OpenStreetMap katkıcılarından](https://www.openstreetmap.org/copyright) alınmıştır. 28 Kasım 2026 tarihli türetilmiş coğrafi veri `apps/mobile/campus/campus-data.json` dosyasında [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) kapsamında dağıtılır. Kaynak saha kimlikleri dosyanın `facilities` alanındadır.
+- Arazi için 28 Kasım 2026’da erişilen [Mapzen Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) kullanılmıştır. Avrupa yükseklik verisi Avrupa Birliği tarafından finanse edilen Copernicus EU-DEM’i içerir. Küresel SRTM verisi U.S. Geological Survey tarafından sağlanır. [Veri kaynağı ve atıf koşulları](https://github.com/tilezen/joerd/blob/master/docs/attribution.md)
+- Stadyum ve Vadi tesislerinin adları ve türleri üniversite kaynaklarıyla karşılaştırıldı. Açık haritada adı bulunmayan üç saha, spor dalı ve kampüs içindeki konumuyla adlandırıldı. Kapalı Yüzme Havuzu için üniversitenin parsel haritası ve kamuya açık konum kayıtları, OpenStreetMap bina iziyle karşılaştırıldı. İşaret yaklaşık bina konumunu gösterir. Diğer kapalı spor salonları üniversitenin rehberinden erişilebilir. [Üniversite tesis rehberi](https://sks.mersin.edu.tr/tr/idari/saglik-kultur-ve-spor-daire-baskanligi/hizmetlerimiz/sosyal-tesisler/spor-tesisleri/) · [Vadi tesis bilgileri](https://www.mersin.edu.tr/tr/akademik/iktisadi-ve-idari-bilimler-fakultesi/bolumler/kamu-yonetimi-bolumu/kurumsal/alt-yapi-olanaklari/) · [Üniversite parsel haritası](https://cdn.mersin.edu.tr/public/bulut/birim_2221/Sustainability_report/Sustainability_Report_2024.pdf#page=23) · [Havuz konum kaydı](https://www.yerler.tr/ilan/mersin-universitesi-kapali-yuzme-havuzu/)
+- Bina yüksekliği haritada varsa kullanılır. Diğer yükseklikler kat başına 3 m, kat bilgisi de eksikse 8 m varsayımıyla gösterilir. Yaya rotası kayıtlı ve bağlantılı dış mekân yollarında hesaplanır. Rota uçları yol ağına oturtulur. Mesafe ve süre yaklaşıktır. Kampüs girişleri, tesis girişleri ve güzergâhın erişilebilirliği saha çalışması ister.
+- **Konumum** seçilirse uygulama konum izni ister ve cihazda hesaplama yapar. Konum, sunucuya gönderilmez veya saklanmaz. Harici tarif bağlantısı yalnız tesis koordinatını Google Haritalar’a iletir. Harita bağlantısı bulunan pilot tesislerde harita, rezervasyon ve yaklaşan rezervasyon ayrıntıları arasında geçiş yapılabilir. Yerel örnek Vadi Halı Saha ve Vadi Tenis Kortları için bu bağlantıyı sağlar.
+
+Pilot ortamında rezervasyon tesisi ile harita noktası, `pilot.facilities.campus_map_key` alanıyla eşleştirilir. Eşleştirmede `apps/mobile/campus/campus-data.json` içindeki `facilities[].id` değeri kullanılır. Her harita noktası tek rezervasyon kaydına bağlanabilir. Tesis yetkilisinin doğruladığı eşleştirmeleri girin. Yerel Vadi tenis kaydı altı açık toprak kortu içeren tesis grubunu temsil eder. Gerçek pilotta saat ve kort kapasitesi işletme tarafından doğrulanmalıdır. [Mersin Üniversitesi Sağlık Kültür ve Spor Daire Başkanlığı raporu](https://sks.mersin.edu.tr/bulut/birim_1379/arsiv/2024_Birim_Ic_Degerlendirme_Raporu.pdf)
+
+Harita tasarımında açık kaynak [Gapwise](https://github.com/GapwiseHQ/gapwise/) ve [Campus Compass](https://github.com/JayeshRocks/Campus-Compass) örnekleri incelendi. 3B gösterim [MapLibre GL JS](https://maplibre.org/maplibre-gl-js/docs/examples/display-buildings-in-3d/) ile yapılır. `npm ci` yerel harita görüntüleyicisini hazırlar. `viewer.js` veya `viewer.css` düzenlendikten sonra `npm run campus:viewer` ile paketi yenileyin.
+
+OpenStreetMap veri güncellemesi için kampüs sınırı ve spor alanlarının kaynak kimliklerini kontrol edip bölgeyi yeniden dışa aktarın.
+
+```sh
+curl -fLsS 'https://www.openstreetmap.org/api/0.6/map.json?bbox=34.5148,36.7782,34.5420,36.7942' -o /tmp/ciftlikkoy-osm.json
+npm run campus:data -- /tmp/ciftlikkoy-osm.json
+```
+
+Arazi güncellemesi için Pillow kurulu bir Python ortamında dört z13 Terrarium karosunu toplu veriden alın ve sayısal olarak paketleyin.
+
+```sh
+mkdir -p /tmp/ciftlikkoy-dem
+for x in 4881 4882; do
+  for y in 3194 3195; do
+    curl -fLsS "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/13/$x/$y.png" -o "/tmp/ciftlikkoy-dem/$x-$y.png"
+  done
+done
+python3 scripts/build-campus-terrain.py /tmp/ciftlikkoy-dem
+```
+
 ## Pilot davranışı
 
 - Görevli tesis bazında saatleri açıp kapatır, rezervasyon penceresi, saatlik fiyat ve iptal süresini belirler. Mevcut rezervasyonlar fiyatı ve iptal süresini saklar.
@@ -46,6 +91,7 @@ Yerel öğrenci hesapları `ogrenci1@example.com` ve `ogrenci2@example.com`, gö
 
 ```sh
 npm run typecheck
+npm run campus:test
 npm run db:test
 npm run db:test-api
 npm run build -w @zemin/staff
@@ -60,3 +106,45 @@ Veritabanı testi geçici bir yerel veritabanı kullanır. Eşzamanlı rezervasy
 Davetli pilot için ayrı bir Supabase projesine migration’ları uygulayın. Kayıt açmayı kapalı tutun ve Magic Link e-posta şablonunda `{{ .Token }}` kullanın ve mobil giriş için e-posta kodunu 6 hane olarak ayarlayın. Yetkili operatör Auth yönetiminden e-posta hesabını oluşturur, UUID ile `pilot.profiles` kaydını ekler ve görevliye `pilot.staff_facilities` üzerinden tesis atar. Test öğrencisine `initial_credit` cüzdan hareketiyle pilot bakiyesi tanımlanır. Pilot projesinde tesis ve saat verileri yönetim yetkisiyle ayrı oluşturulur. `db:seed` yalnızca yerel ortamı kabul eder. Panel ve mobil uygulamanın `.env.example` dosyaları gerekli istemci ayarlarını gösterir.
 
 Dahili mobil dağıtım için ekip Expo projesini kendi hesabına bağlar, iOS imzalama ve Android dağıtım bilgilerini tanımlar, ardından `apps/mobile` dizininden `eas build --profile preview --platform all` çalıştırır. Pilot veritabanının günlüklerinde hata türü ve zaman bilgisi izlenir. Oturum belirteci veya e-posta adresi uygulama günlüklerine yazılmaz.
+
+### Kampüs fırsatları
+
+Fırsatlar sekmesi giriş yapmadan kullanılabilir. Aktif anlaşmalı işletmeler sekmede ve harita katmanında görünür. Yayımlanmış kampanyalar başlangıç ve bitiş tarihleri arasında listelenir. Öğrenci, kampanyanın koşullarını ve varsa işletmede göstereceği kodu açabilir.
+
+- Fırsat yönetimi için görevli hesabı ayrıca `pilot.offer_operators` tablosuna kimliğiyle eklenir. Tesis görevlisi olmak tek başına bu yetkiyi vermez.
+- Görevli panelinde işletmeyi görünür yapın, adresini ve koordinatını girin. Kampanyanın kullanım koşullarını, yayın tarihlerini ve gerekiyorsa kodunu ekleyin.
+- Anlaşma kapsamında haricen tahsil edilen ücretin tutarı ve benzersiz ödeme referansı görevli paneline kaydedilir. Kayıt belirtilen süre boyunca kampanyayı listede öne alır ve haritada **Sponsorlu** olarak işaretler. İşletme ödeme bilgileri yönetim panelinde kalır. Sponsorluğu durdurmak görünürlüğü kapatır.
+- `npm run db:seed` yalnızca yerel ortama örnek işletmeler, kampanyalar ve sponsorluk kaydı ekler. Çalışan yerel Supabase ortamında veri modelini ve görünürlük kurallarını `npm run db:test` ile sınayın.
+
+#### Kasada tek kullanımlık kod
+
+Yetkili yönetici, davetli bir `staff` hesabını yalnızca çalıştığı işletme için `pilot.business_cashiers (business, member)` tablosuna ekler. Bu atama tesis ve kampanya yönetimi izni vermez. Kampanya yöneticisi ilgili kampanyada **Kasada doğrulamayı aç** seçeneğini kullanır.
+
+Öğrenci oturumuyla alınan kod en fazla 10 dakika geçerlidir. Süresi dolan ve kullanılmamış kod yenilenebilir. Başarılı kasa onayından sonra aynı öğrenci aynı kampanyada yeni kod alamaz. Tüm cihazlarda geçerli kullanım kararı Supabase tarafından verilir.
+
+Yerel demoda `ogrenci1@example.com` ile örnek büfenin kampanyasında kod alınabilir, `kasa@example.com` ile görevli web panelinde onaylanabilir. Test giriş kodları yerel Mailpit kutusuna gelir.
+
+#### Kampanya raporu
+
+Kasiyer panelinde seçili işletmenin, fırsat yönetiminde ise yetkili işletmelerin kampanya raporu açılabilir. Açma ve haritaya geçme sayıları kampanya başına oturum açmış tekil öğrencileri içerir ve rapor özelliği devreye girdikten itibaren birikir. Kasada kullanım sayısı onaylanmış kodlardan hesaplanır. Raporda öğrenci kimlikleri, e-posta adresleri ve kodlar gösterilmez.
+
+Öğrenciler aktif kampanyaları hesaplarına kaydedip **Kaydettiklerim** bölümünde açabilir. İşletme raporundaki **Kaydeden** sayısı, kampanyayı en az bir kez kaydeden tekil öğrencileri kapsar.
+
+Kaydedilen fırsatlarda öğrenci mobil cihazında yerel bildirim kurabilir. Hatırlatma uygun süre varsa bitişten 24 saat önce, daha kısa sürede 1 saat veya 10 dakika önce planlanır. Bildirim tercihi cihazda tutulur. Web sürümünde aynı tarih için takvim dosyası indirilir ve kullanıcının takviminden açılır.
+
+### Takım ilanlarında hazır mesajlar
+
+İlan sahibi ve başvuran, bekleyen veya kabul edilmiş bir başvuru üzerinden **Hazır mesaj** ekranını açabilir. Hazır metinler buluşma saati önermeyi, varış saatini bildirmeyi veya kısa durum mesajı göndermeyi destekler. Saatli mesajlarda aday saatler, etkinlikten önceki iki saat içinde 15 dakikalık aralıklarla ve İstanbul saatiyle gösterilir.
+
+Gelen mesajlar **Kampüs Ağı → Mesajlar** bölümüne düşer. Konuşmalar ilgili iki öğrenciye açıktır. Etkinlik başladığında veya başvuru kapandığında önceki mesajlar okunabilir, yeni mesaj gönderimi kapanır.
+
+### Boş saat bildirimleri ve spor tercihleri
+
+Tesis ekranında başkasına ait dolu bir saatteki zil, o saati öğrenci hesabına ekler. Rezervasyon iptal olduğunda takipçilere uygulama içi kayıt açılır. Bildirime dokunmak tesis, gün ve saati seçer. O zamana kadar saat yeniden dolmuşsa öğrenci güncel durumu görür ve tekrar takip edebilir. Kampüs Ağı, Keşfet bölümünde seçilen sporların ilanlarını önce gösterir ve her grupta tarihe göre sıralar.
+
+Uygulama içi bildirimler yerel Supabase ile çalışır. Uygulama kapalıyken cihaz bildirimi göndermek için Expo proje kimliği ve iOS/Android push kimlik bilgileriyle bir native build hazırlayın. Mobil ortamda `EXPO_PUBLIC_EAS_PROJECT_ID` veya bağlı EAS projesinin kimliği bulunmalı. Öğrenci **Boş saat bildirimleri** bölümünden cihaz bildirimini açar.
+
+- `slot-alerts` Edge Function’ı deploy edin. `SLOT_ALERT_DISPATCH_SECRET` değerini Edge Function secret olarak ayarlayın. Expo gelişmiş push güvenliği etkinse `EXPO_ACCESS_TOKEN` değerini de secret olarak ekleyin.
+- Özel zamanlayıcıdan her dakika `POST /functions/v1/slot-alerts` çağrısı yapın. İstekte Vault veya zamanlayıcının secret deposundan gelen `x-slot-dispatch-secret` başlığı olsun. Fonksiyon gönderim biletlerini ve teslimat fişlerini işler, geçici hatalarda yeniden dener. Kimlik bilgilerini koda eklemeyin.
+- `npm run db:test` takip, iptal, tekrar takip ve erişim kurallarını sınar. `npm run test:slot-alerts` gönderim ve teslimat fişi mantığını Expo’ya bağlanmadan sınar.
+- Yerel Supabase, demo hesapları ve Expo web sunucusu hazırken `npx playwright install chromium` ve ardından `npm run test:student-discovery` ile tarayıcı testini çalıştırın. Test kendine ait örnek kayıt oluşturur ve bitince temizler.

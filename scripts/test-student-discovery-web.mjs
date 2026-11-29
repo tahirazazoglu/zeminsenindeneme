@@ -1,0 +1,309 @@
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { Client } from 'pg'
+import { chromium } from 'playwright'
+import axe from 'axe-core'
+import { localSettings } from './local-settings.mjs'
+
+const settings = localSettings()
+assert.equal(new URL(settings.DB_URL).hostname, '127.0.0.1')
+assert.equal(new URL(settings.API_URL).hostname, '127.0.0.1')
+const base = 'http://127.0.0.1:8081'
+const inbox = (settings.INBUCKET_URL ?? 'http://127.0.0.1:55324') + '/api/v1/'
+const db = new Client({ connectionString: settings.DB_URL })
+const fixtures = [
+  { facility: randomUUID(), slot: randomUUID(), name: 'QA Halı Saha', sport: 'Halı saha', listing: 'QA erken halı saha', after: 30 },
+  { facility: randomUUID(), slot: randomUUID(), name: 'QA Tenis Kortu', sport: 'Tenis', listing: 'QA sonraki tenis', after: 55 },
+]
+const mail = async path => (await fetch(inbox + path)).json()
+const duration = new Intl.DateTimeFormat('tr-TR', { timeZone: 'Europe/Istanbul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+
+async function signIn(page) {
+  const student = 'ogrenci2@example.com'
+  const previous = new Set((await mail('messages')).messages.map(item => item.ID))
+  await page.getByRole('textbox', { name: 'Davetli e-posta', exact: true }).fill(student)
+  await page.getByRole('button', { name: 'Kod gönder', exact: true }).click()
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    const message = (await mail('messages')).messages.find(item => !previous.has(item.ID) && item.To.some(to => to.Address === student))
+    if (message) {
+      const details = await mail('message/' + message.ID)
+      const token = (details.Text + ' ' + details.HTML).match(/\b\d{6}\b/)?.[0]
+      assert.ok(token)
+      await page.getByRole('textbox', { name: '6 haneli giriş kodu', exact: true }).fill(token)
+      await page.getByRole('button', { name: 'Giriş yap', exact: true }).click()
+      return
+    }
+    await new Promise(resolve => setTimeout(resolve, 250))
+  }
+  assert.fail('Yerel örnek hesabın giriş iletisi alınamadı.')
+}
+
+async function actingAs(student, operation, payload) {
+  await db.query('begin')
+  try {
+    await db.query("select set_config('request.jwt.claim.sub',$1,true)", [student])
+    const result = await db.query('select public.pilot_action($1,$2,$3) as result', [operation, payload, randomUUID()])
+    await db.query('commit')
+    return result.rows[0].result.id
+  } catch (error) {
+    await db.query('rollback')
+    throw error
+  }
+}
+
+await db.connect()
+let browser
+let viewer
+let originalPreferences
+let populated = false
+try {
+  const { rows: users } = await db.query(`select id from auth.users
+    where email in ('ogrenci1@example.com', 'ogrenci2@example.com') order by email`)
+  assert.equal(users.length, 2, 'Yerel örnek hesapları ekleyin.')
+  const [owner, student] = users
+  viewer = student.id
+  originalPreferences = (await db.query('select sports from pilot.student_details where member=$1', [viewer])).rows[0]
+  await db.query('begin')
+  try {
+    for (const item of fixtures) {
+      await db.query('insert into pilot.facilities(id,name,sport,price) values($1,$2,$3,500)', [item.facility,item.name,item.sport])
+      item.startsAt = (await db.query(`insert into pilot.slots(id,facility,starts_at)
+        values($1,$2,date_trunc('hour',now())+$3 * interval '1 hour') returning starts_at`,
+      [item.slot,item.facility,item.after])).rows[0].starts_at
+    }
+    await db.query(`insert into pilot.student_details(member,sports) values($1,array['tennis'])
+      on conflict(member) do update set sports=excluded.sports`, [viewer])
+    await db.query('commit')
+    populated = true
+  } catch (error) {
+    await db.query('rollback')
+    throw error
+  }
+  for (const item of fixtures) {
+    item.reservation = await actingAs(owner.id, 'reserve', { id: item.slot, price: 500 })
+    item.listingId = await actingAs(owner.id, 'create_listing', {
+      id: item.reservation, description: item.listing, capacity: 1, price: 500,
+    })
+  }
+
+  browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' })
+  const pageErrors = []
+  page.on('pageerror', error => pageErrors.push(error.message))
+  const nav = page.getByRole('tablist', { name: 'Öğrenci menüsü' })
+  const facilities = nav.getByRole('tab', { name: /^Tesisler(?:, .*yeni boş saat)?$/ })
+  await page.goto(base)
+  const home = nav.getByRole('tab', { name: 'Harita', exact: true })
+  const skip = page.getByRole('link', { name: 'İçeriğe geç', exact: true })
+  await home.waitFor()
+  await page.keyboard.press('Tab')
+  assert.equal(await skip.evaluate(element => element === document.activeElement), true)
+  await page.keyboard.press('Enter')
+  assert.equal(await page.evaluate(() => document.activeElement?.matches('main,[role="main"]')), true)
+  assert.equal(await nav.getByRole('tab').and(page.locator('[tabindex="0"]')).count(), 1)
+  await home.focus()
+  await page.keyboard.press('ArrowRight')
+  assert.equal(await facilities.evaluate(element => element === document.activeElement), true)
+  assert.equal(await home.getAttribute('aria-selected'), 'true')
+  await page.setViewportSize({ width: 320, height: 844 })
+  const mapShortcuts = page.getByRole('group', { name: 'Harita kısayolları', exact: true })
+  await mapShortcuts.waitFor()
+  const shortcutButtons = mapShortcuts.getByRole('button')
+  assert.equal(await shortcutButtons.count(), 3)
+  assert.equal(await shortcutButtons.evaluateAll(buttons => {
+    const bounds = buttons.map(button => button.getBoundingClientRect())
+    return bounds.every(box => box.top === bounds[0].top && box.width >= 44 && box.height >= 44)
+      && buttons.every(button => button.children.length === 1 && !!button.getAttribute('aria-label'))
+  }), true, 'Harita kısayolları dar ekranda tek satırda, erişilebilir ikonlar olmalı.')
+  const mapDirectory = mapShortcuts.getByRole('button', { name: 'Tesisler · 7', exact: true })
+  await mapDirectory.click()
+  await page.getByRole('heading', { name: 'Spor tesisleri', exact: true }).waitFor()
+  await mapDirectory.click()
+  assert.equal(await mapDirectory.getAttribute('aria-expanded'), 'false')
+  const bottomTabs = nav.getByRole('tab')
+  assert.equal(await bottomTabs.count(), 5)
+  assert.equal(await bottomTabs.evaluateAll(tabs => tabs.every(tab => {
+    const { width, height } = tab.getBoundingClientRect()
+    return !!tab.getAttribute('aria-label') && tab.children.length === 1 && width >= 44 && height >= 44
+  })), true, 'Alt menüde etiket görünmemeli ve dokunma alanları korunmalı.')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await nav.getByRole('tab', { name: /^Kampüs Ağı(?:, .*okunmamış mesaj)?$/ }).click()
+  await signIn(page)
+  await page.getByText('QA sonraki tenis', { exact: true }).waitFor()
+  await page.getByText('QA erken halı saha', { exact: true }).waitFor()
+  const order = await page.getByText(/^QA (erken|sonraki)/).allTextContents()
+  assert.deepEqual(order, ['QA sonraki tenis', 'QA erken halı saha'])
+  assert.equal(await page.getByRole('button', { name: 'İlan aç', exact: true }).textContent().then(text => text.includes('İlan aç')), false)
+  await facilities.click()
+  await page.getByRole('button', { name: 'Tüm rezervasyon tesislerini gör', exact: true }).click()
+  await page.getByRole('radio', { name: 'QA Tenis Kortu', exact: true }).click()
+  const tennis = fixtures[1]
+  const hour = duration.format(tennis.startsAt)
+  const following = page.getByRole('button', { name: new RegExp('^' + hour + '.*Boşalınca haber ver$') })
+  await following.click()
+  await page.getByRole('button', { name: new RegExp('^' + hour + '.*takibi kapat$') }).waitFor()
+
+  await page.addScriptTag({ content: axe.source })
+  const scan = () => page.evaluate(async () => (await window.axe.run({
+    runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa'],
+  })).violations.map(issue => ({ id: issue.id, nodes: issue.nodes.map(node => node.target) })))
+  assert.deepEqual(await scan(), [])
+  await actingAs(owner.id, 'cancel', { id: tennis.reservation })
+  await page.getByRole('button', { name: 'Sayfayı yenile', exact: true }).focus()
+  await page.keyboard.press('Enter')
+  await nav.getByRole('tab', { name: 'Tesisler, 1 yeni boş saat', exact: true }).waitFor()
+  await page.getByRole('button', { name: /Boş saat bildirimleri.*1 yeni/ }).click()
+  await page.getByRole('button', { name: 'Saati aç', exact: true }).click()
+  const opened = page.getByRole('button', { name: new RegExp('^' + hour + '.*boş$') })
+  await page.getByRole('button', { name: 'Rezervasyonu incele', exact: true }).waitFor()
+  assert.equal(await opened.getAttribute('aria-pressed'), 'true')
+  await nav.getByRole('tab', { name: 'Tesisler', exact: true }).waitFor()
+  assert.deepEqual(await scan(), [])
+  assert.deepEqual(pageErrors, [])
+  await opened.evaluate(element => new Promise((resolve, reject) => {
+    const deadline = Date.now() + 2000
+    const check = () => {
+      const dock = document.querySelector('[aria-label="Rezervasyonu incele"]')
+      if (dock && element.getBoundingClientRect().bottom <= dock.getBoundingClientRect().top) resolve()
+      else if (Date.now() > deadline) reject(new Error('Seçili saat rezervasyon özetinin üstünde tam görünmeli.'))
+      else requestAnimationFrame(check)
+    }
+    check()
+  }))
+  if (process.env.SLOT_ALERT_SCREENSHOT) await page.screenshot({ path: process.env.SLOT_ALERT_SCREENSHOT })
+  const map = nav.getByRole('tab', { name: 'Harita', exact: true })
+  await page.getByRole('radio', { name: 'Vadi Tenis Kortları', exact: true }).click()
+  await page.getByRole('button', { name: 'Konumu gör', exact: true }).click()
+  const frame = page.frameLocator('iframe')
+  const marker = frame.getByRole('button', { name: 'Vadi Tenis Kortları', exact: true }).and(frame.locator('[aria-pressed="true"]'))
+  await marker.waitFor()
+  await marker.focus()
+  await page.keyboard.press('Escape')
+  await marker.waitFor({ state: 'detached' })
+  await frame.getByRole('button', { name: 'Vadi Tenis Kortları', exact: true }).evaluate(element => element.click())
+  await marker.waitFor()
+  assert.equal(await map.getAttribute('aria-selected'), 'true')
+  await page.getByRole('button', { name: 'Vadi Tenis Kortları, rota seçenekleri', exact: true }).click()
+  await page.getByRole('button', { name: 'Pilot rezervasyonu', exact: true }).waitFor()
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Saatler', exact: true }).click()
+  await facilities.and(page.locator('[aria-selected="true"]')).waitFor()
+  await page.getByRole('radio', { name: 'Vadi Tenis Kortları', exact: true }).and(page.locator('[aria-checked="true"]')).waitFor()
+  await page.getByRole('button',{ name: 'İlk boş saati seç', exact: true }).click()
+  await page.getByRole('button',{ name: 'Rezervasyonu incele', exact: true }).waitFor()
+  const policy = page.getByRole('button', { name: 'İptal koşulu', exact: true })
+  assert.equal(await policy.getAttribute('aria-expanded'), 'false')
+  await policy.click()
+  await page.getByText(/En geç başlangıçtan .* önce iptal edebilirsin/).waitFor()
+
+  await page.getByRole('button', { name: /kişisel bilgiler ve ayarlar/ }).click()
+  const academics = page.getByRole('button', { name: 'Akademik bilgiler', exact: true })
+  assert.equal(await academics.getAttribute('aria-expanded'), 'false')
+  assert.equal(await page.getByRole('textbox', { name: 'Fakülte', exact: true }).count(), 0)
+  await academics.click()
+  const facultyField = page.getByRole('textbox', { name: 'Fakülte', exact: true })
+  await facultyField.waitFor()
+  const initialFaculty = await facultyField.inputValue()
+  await facultyField.fill('Kaydedilmemiş değişiklik')
+  await page.getByRole('button', { name: 'Önceki ekrana dön', exact: true }).click()
+  await page.getByText('Değişiklikler kaydedilmedi', { exact: true }).waitFor()
+  await page.getByRole('button', { name: 'Düzenlemeye dön', exact: true }).click()
+  assert.equal(await facultyField.inputValue(), 'Kaydedilmemiş değişiklik')
+  await facilities.click()
+  await page.getByRole('button', { name: 'Değişiklikleri bırak', exact: true }).click()
+  await page.getByRole('button', { name: /kişisel bilgiler ve ayarlar/ }).click()
+  await page.getByRole('button', { name: 'Akademik bilgiler', exact: true }).click()
+  assert.equal(await facultyField.inputValue(), initialFaculty)
+  await page.getByRole('button', { name: 'Spor tercihleri', exact: true }).click()
+  await page.getByRole('button', { name: 'Tenis', exact: true }).waitFor()
+  await page.getByRole('button', { name: 'Önceki ekrana dön', exact: true }).click()
+  await nav.getByRole('tab', { name: 'Fırsatlar', exact: true }).click()
+  const offersRefresh = page.waitForResponse(response => response.url().endsWith('/rpc/campus_offers') && response.ok())
+  await page.mouse.move(160, 40)
+  await page.mouse.wheel(0, -100)
+  await offersRefresh
+  const searchOffers = page.getByRole('textbox', { name: 'Kampanya veya işletme ara' })
+  await searchOffers.fill('çay')
+  await page.getByRole('button', { name: /Menünün yanında çay ikramı/ }).and(page.locator('[aria-expanded]')).click()
+  const terms = page.getByRole('button', { name: 'Koşullar', exact: true })
+  assert.equal(await terms.getAttribute('aria-expanded'), 'false')
+  await terms.click()
+  await page.getByText(/Öğrenci kartını ve kodu siparişte göster/).waitFor()
+  await page.getByRole('button', { name: 'Tek kullanımlık kod al', exact: true }).waitFor()
+  const directions = page.getByRole('link', { name: 'Yol tarifi, Google Haritalar', exact: true })
+  assert.match(await directions.getAttribute('href'), /^https:\/\/www\.google\.com\/maps\/dir\//)
+  const directionsBounds = await directions.boundingBox()
+  assert.ok(directionsBounds?.width >= 44 && directionsBounds.height >= 44)
+  assert.deepEqual(await scan(), [])
+  await page.getByRole('button', { name: 'Haritada gör', exact: true }).click()
+  await home.and(page.locator('[aria-selected="true"]')).waitFor()
+  await page.getByRole('button', { name: 'Fırsat seçimini temizle', exact: true }).waitFor()
+  await nav.getByRole('tab', { name: 'Fırsatlar', exact: true }).click()
+  assert.equal(await searchOffers.inputValue(), 'çay')
+  assert.equal(await terms.getAttribute('aria-expanded'), 'true')
+
+  const guide = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, reducedMotion: 'reduce' })
+  await guide.goto(base)
+  await guide.getByRole('tab', { name: 'Tesisler', exact: true }).click()
+  await guide.getByRole('group', { name: 'Spor dalı filtresi', exact: true }).waitFor()
+  await guide.getByRole('button', { name: 'Tenis', exact: true }).click()
+  const southCourt = guide.getByRole('button', { name: 'Güney Tenis Kortu', exact: true })
+  assert.equal(await southCourt.getAttribute('aria-expanded'), 'false')
+  await southCourt.click()
+  assert.equal(await southCourt.getAttribute('aria-expanded'), 'true')
+  assert.equal(await guide.getByRole('button', { name: 'Mersin Üniversitesi Stadyumu', exact: true }).count(), 0)
+  assert.equal(await guide.getByRole('button', { name: 'Güney Tenis Kortu, rezervasyon saatleri', exact: true }).count(), 0)
+  await guide.getByRole('button', { name: 'Vadi Tenis Kortları, rezervasyon saatleri', exact: true }).click()
+  await guide.getByRole('heading', { name: 'Giriş yap', exact: true }).waitFor()
+  await guide.getByRole('button', { name: 'Tesislere dön', exact: true }).click()
+  await guide.getByRole('group', { name: 'Spor dalı filtresi', exact: true }).waitFor()
+  assert.equal(await guide.getByRole('button', { name: 'Tenis', exact: true }).getAttribute('aria-pressed'), 'true')
+  const touch = await guide.context().newCDPSession(guide)
+  const directoryRefresh = guide.waitForResponse(response => response.url().endsWith('/rpc/pilot_campus_bookable') && response.ok())
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 170, y: 41 }] })
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 170, y: 82 }] })
+  const pullIndicator = guide.locator('.student-pull-indicator')
+  assert.ok(await pullIndicator.evaluate(element => Number(getComputedStyle(element).opacity) > 0))
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 170, y: 142 }] })
+  assert.equal(await pullIndicator.getAttribute('data-ready'), '')
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await directoryRefresh
+  await touch.detach()
+  assert.equal(await guide.getByRole('button', { name: 'Tenis', exact: true }).getAttribute('aria-pressed'), 'true')
+  if (process.env.FACILITY_GUIDE_SCREENSHOT) await guide.screenshot({ path: process.env.FACILITY_GUIDE_SCREENSHOT })
+  await guide.setViewportSize({ width: 320, height: 720 })
+  assert.equal(await guide.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true)
+  await guide.addScriptTag({ content: axe.source })
+  assert.deepEqual(await guide.evaluate(async () => (await window.axe.run({
+    runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa'],
+  })).violations.map(issue => issue.id)), [])
+
+  const publicMap = await browser.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' })
+  await publicMap.goto(base + '/campus?tesis=vadi-tennis')
+  await publicMap.getByRole('button', { name: 'Vadi Tenis Kortları, rota seçenekleri', exact: true }).click()
+  await publicMap.getByRole('link', { name: 'Pilot rezervasyonu', exact: true }).click()
+  await publicMap.getByRole('heading', { name: 'Giriş yap', exact: true }).waitFor()
+  assert.match(new URL(publicMap.url()).search, /facility=10000000-0000-4000-8000-000000000002/)
+  console.log('Tarayıcı testi geçti: spor sıralaması, gerçek iptal, okunmamış bildirim, doğru saat seçimi, Vadi tenis harita bağlantısı, misafir rehberi ve erişilebilirlik.')
+} finally {
+  if (browser) await browser.close()
+  if (populated) {
+    await db.query('begin')
+    try {
+      for (const item of fixtures) {
+        await db.query('delete from pilot.ledger where reference=$1', [item.reservation ?? null])
+        await db.query('delete from pilot.listings where id=$1', [item.listingId ?? null])
+        await db.query('delete from pilot.reservations where id=$1', [item.reservation ?? null])
+        await db.query('delete from pilot.slots where id=$1', [item.slot])
+        await db.query('delete from pilot.facilities where id=$1', [item.facility])
+      }
+      if (originalPreferences) await db.query('update pilot.student_details set sports=$2 where member=$1', [viewer, originalPreferences.sports])
+      else await db.query('delete from pilot.student_details where member=$1', [viewer])
+      await db.query('commit')
+    } catch (error) {
+      await db.query('rollback')
+      throw error
+    }
+  }
+  await db.end()
+}
