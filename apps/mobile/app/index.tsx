@@ -46,6 +46,7 @@ const tabIcons = {
   Fırsatlar: 'tag',
   'Kampüs Ağı': 'users',
 } satisfies Record<Tab, ComponentProps<typeof Feather>['name']>
+const tabLabels: Partial<Record<Tab, string>> = { 'Kampüs Ağı': 'Ağ', Rezervasyonlar: 'Rezervasyon' }
 
 export default function StudentApp() {
   const { width } = useWindowDimensions()
@@ -703,6 +704,7 @@ export default function StudentApp() {
               <Feather name={tabIcons[label]} color={active ? color.forest : color.muted} size={23} />
               {unread > 0 && <View style={styles.tabBadge}><Text style={styles.tabBadgeText}>{unread > 99 ? '99+' : unread}</Text></View>}
             </View>
+            <Text numberOfLines={1} aria-hidden style={[styles.tabLabel, active && styles.tabLabelActive]}>{tabLabels[label] ?? label}</Text>
           </Pressable>
         })}
       </View>
@@ -762,6 +764,8 @@ const styles = StyleSheet.create({
   error: { color: color.danger, backgroundColor: color.dangerTint, padding: 10, borderRadius: 8 },
   nav: { width: '100%', maxWidth: 680, alignSelf: 'center', backgroundColor: color.paper, borderTopWidth: 1, borderColor: color.line, flexDirection: 'row', padding: 4, gap: 2 },
   tab: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 52 },
+  tabLabel: { flexShrink: 1, maxWidth: '100%', paddingHorizontal: 1, color: color.muted, fontSize: 11, fontWeight: '700' },
+  tabLabelActive: { color: color.forest },
   tabIcon: { alignItems: 'center', justifyContent: 'center', width: 44, minHeight: 36, borderRadius: 9 },
   tabBadge: { position: 'absolute', left: 30, top: 0, borderRadius: 9, backgroundColor: color.forest, minWidth: 17, minHeight: 17, paddingHorizontal: 3, alignItems: 'center', justifyContent: 'center' },
   tabBadgeText: { color: color.surface, fontSize: 10, fontWeight: '800' },

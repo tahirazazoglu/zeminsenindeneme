@@ -58,8 +58,9 @@ export function WebShell() {
       .student-pull-indicator[data-ready] { background: ${color.accent}; border-color: ${color.action}; }
       .student-pull-indicator[data-ready] > * { transform: rotate(180deg); }
       :where(button, a, [role="button"], [role="tab"], [role="radio"], [role="checkbox"], input, textarea, select):focus-visible {
-        outline: 2px solid ${color.action};
+        outline: 2px solid ${color.accent};
         outline-offset: 2px;
+        box-shadow: 0 0 0 4px ${color.forest};
       }
       :where([role="tablist"], [role="radiogroup"]) :focus-visible { outline-offset: -3px; }
     `}</style>

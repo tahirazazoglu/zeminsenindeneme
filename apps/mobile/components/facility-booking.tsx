@@ -201,17 +201,19 @@ export function FacilityBooking({ facilities, selection, openMap, openListings, 
                 <Feather name={following ? 'bell-off' : 'bell'} size={17} color={color.action} aria-hidden />
               </Pressable>
             }
+            const own = slot.booked && ownSlots.has(slot.id)
             return <Pressable key={slot.id} ref={tileRef} accessibilityRole="button"
-              accessibilityLabel={`${start} – ${end}, ${slot.booked ? 'dolu' : 'boş'}`}
+              accessibilityLabel={`${start} – ${end}, ${own ? 'senin rezervasyonun' : slot.booked ? 'dolu' : 'boş'}`}
               aria-pressed={active} aria-disabled={slot.booked} disabled={slot.booked}
               onPress={() => selectSlot(slot.id)}
               style={({ pressed }) => [styles.hour, fontScale > 1.25 && styles.largeHour, slot.booked && styles.booked,
-                active && styles.hourActive, pressed && styles.pressed]}>
+                own && styles.own, active && styles.hourActive, pressed && styles.pressed]}>
               <View style={styles.hourCopy}>
                 <Text style={styles.hourStart}>{start}</Text>
-                <Text style={styles.hourEnd}>{slot.booked ? 'Dolu' : `${end}`}</Text>
+                <Text style={styles.hourEnd}>{own ? 'Senin' : slot.booked ? 'Dolu' : `${end}`}</Text>
               </View>
-              {active && <Feather name="check" size={18} color={color.ink} accessible={false} />}
+              {own ? <Feather name="check" size={18} color={color.action} accessible={false} />
+                : active && <Feather name="check" size={18} color={color.ink} accessible={false} />}
             </Pressable>
           })}
         </View>
@@ -293,6 +295,7 @@ const styles = StyleSheet.create({
   alertTarget: { borderColor: color.action },
   hourActive: { backgroundColor: color.accent, borderColor: color.action },
   booked: { backgroundColor: color.booked },
+  own: { backgroundColor: color.tint, borderColor: color.action },
   muted: { color: color.muted, fontSize: 13 },
   pressed: { opacity: 0.73 },
   dock: { backgroundColor: color.forest, paddingHorizontal: 14, paddingVertical: 10, gap: 5 },

@@ -21,8 +21,8 @@ export function useCampusOffers(client: SupabaseClient | null) {
         setStatus('error')
         return
       }
-      setOffers(offers.data)
-      setPartners(partners.data)
+      setOffers(current => JSON.stringify(current) === JSON.stringify(offers.data) ? current : offers.data)
+      setPartners(current => JSON.stringify(current) === JSON.stringify(partners.data) ? current : partners.data)
       setStatus('ready')
     }).catch(() => { if (!abort.signal.aborted) setStatus('error') })
   }, [client])

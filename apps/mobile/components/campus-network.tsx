@@ -1,8 +1,8 @@
 import Feather from '@expo/vector-icons/Feather'
-import { useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import {
-  applicationLabels, dayLabel, endOfSlot, money, parseMoney, timeLabel,
+  applicationLabels, dayKey, dayLabel, endOfSlot, money, parseMoney, timeLabel,
   preferredSport, studentSports, type Facility, type StudentSport, type Application, type Listing, type Operations, type Reservation, type SupabaseClient,
 } from '@zemin/pilot'
 import { Button, Disclosure, EmptyState, Field, IconButton, SectionTabs } from './student-controls'
@@ -131,6 +131,8 @@ export function CampusNetwork({ renderHeader, client, inbox, scrollToTop, facili
   const [selectedSport, setSelectedSport] = useState<string>()
   const [selectedDay, setSelectedDay] = useState<string>()
   const calendar = useSlotCalendar('team')
+  const facilityId = facilityFilter?.id
+  useEffect(() => { setSelectedSport(undefined); setSelectedDay(undefined) }, [section, facilityId])
   function openConversation(id: string) {
     setConversation(id)
     scrollToTop()
@@ -170,15 +172,13 @@ export function CampusNetwork({ renderHeader, client, inbox, scrollToTop, facili
   const explore = section === 'Keşfet' && !sharedId && !facilityFilter
   const activeSport = explore ? selectedSport : undefined
   const activeDay = explore ? selectedDay : undefined
-  const dayLabelFor = (listing: Listing) => {
-    return new Intl.DateTimeFormat('tr-TR', {
-      timeZone: 'Europe/Istanbul', weekday: 'short', day: 'numeric', month: 'short',
-    }).format(Date.parse(listing.starts_at))
+  const availableDays = new Map<string, string>()
+  if (explore) for (const item of visible) {
+    if (open(item)) availableDays.set(dayKey(item.starts_at), dayLabel(item.starts_at))
   }
-  const availableDays = Array.from(new Set(visible.filter(open).map(dayLabelFor)))
   const active = visible.filter(item => open(item)
     && (!activeSport || sportLabel(item) === activeSport)
-    && (!activeDay || dayLabelFor(item) === activeDay))
+    && (!activeDay || dayKey(item.starts_at) === activeDay))
   const availableSports = new Set<string>()
   if (explore) for (const item of visible) {
     const sport = sportLabel(item)
@@ -251,7 +251,7 @@ export function CampusNetwork({ renderHeader, client, inbox, scrollToTop, facili
     : section === 'İlanlarım' ? 'Henüz ilan açmadın' : 'Henüz başvurun yok'
   const startListing = () => setComposer(eligible.length === 1 ? eligible[0] : 'picker')
   const showCreate = section !== 'Başvurularım' && (visible.length > 0 || (section === 'Keşfet' && !!facilityFilter))
-  const sportToggle = showSportFilter || availableDays.length > 1 ? <IconButton icon="filter" label="Spor ve gün filtresi"
+  const sportToggle = showSportFilter || availableDays.size > 1 ? <IconButton icon="filter" label="Spor ve gün filtresi"
     tinted={showSports || !!activeSport || !!activeDay} expanded={showSports} onPress={() => setShowSports(current => !current)} /> : undefined
 
   return <View style={styles.stack}>
@@ -262,14 +262,14 @@ export function CampusNetwork({ renderHeader, client, inbox, scrollToTop, facili
     </View> : networkTabs}
     {sportToggle && showSports && <View accessibilityRole="group" accessibilityLabel="İlan filtreleri" style={styles.sportFilters}>
       {[
-        ...(showSportFilter ? [{ kind: 'sport' as const, label: 'Tüm sporlar' }] : []),
-        ...Array.from(availableSports).sort((a, b) => a.localeCompare(b, 'tr')).map(label => ({ kind: 'sport' as const, label })),
-        ...availableDays.map(label => ({ kind: 'day' as const, label })),
-      ].map(({ kind, label }) => {
+        ...(showSportFilter ? [{ kind: 'sport' as const, label: 'Tüm sporlar', key: undefined }] : []),
+        ...Array.from(availableSports).sort((a, b) => a.localeCompare(b, 'tr')).map(label => ({ kind: 'sport' as const, label, key: undefined })),
+        ...Array.from(availableDays, ([key, label]) => ({ kind: 'day' as const, label, key })),
+      ].map(({ kind, label, key }) => {
         const isDay = kind === 'day'
-        const chosen = isDay ? label === activeDay : label === (activeSport ?? 'Tüm sporlar')
+        const chosen = isDay ? key === activeDay : label === (activeSport ?? 'Tüm sporlar')
         return <Pressable key={(isDay ? 'day-' : 'sport-') + label} accessibilityRole="button" aria-pressed={chosen}
-          onPress={() => isDay ? setSelectedDay(chosen ? undefined : label) : setSelectedSport(label === 'Tüm sporlar' ? undefined : label)}
+          onPress={() => isDay ? setSelectedDay(chosen ? undefined : key) : setSelectedSport(label === 'Tüm sporlar' ? undefined : label)}
           style={({ pressed }) => [styles.sportChip, chosen && styles.sportChipActive, pressed && styles.pressed]}>
           {chosen && <Feather name="check" size={15} color={color.action} aria-hidden />}
           <Text style={styles.sportLabel}>{label}</Text>
@@ -283,7 +283,7 @@ export function CampusNetwork({ renderHeader, client, inbox, scrollToTop, facili
     {(activeSport || activeDay) && !showSports && <Pressable accessibilityRole="button" accessibilityLabel="İlan filtrelerini temizle"
       onPress={() => { setSelectedSport(undefined); setSelectedDay(undefined) }}
       style={({ pressed }) => [styles.sportChip, styles.sportChipActive, styles.appliedSport, pressed && styles.pressed]}>
-      <Text style={styles.sportLabel}>{[activeSport, activeDay].filter(Boolean).join(' · ')}</Text>
+      <Text style={styles.sportLabel}>{[activeSport, activeDay && (availableDays.get(activeDay) ?? activeDay)].filter(Boolean).join(' · ')}</Text>
       <Feather name="x" size={16} color={color.action} aria-hidden />
     </Pressable>}
     {section === 'Keşfet' && facilityFilter && <View style={styles.facilityFilter}>

@@ -47,7 +47,7 @@ export function OfferCodeControl({ client, offerId, member, signIn }: Props) {
   return <View style={styles.box}>
     {result?.redeemed_at ? <Text accessibilityLiveRegion="polite" style={styles.copy}>Kullanıldı.</Text> : <>
       {result?.code && !expired ? <View accessibilityLiveRegion="polite">
-        <Text style={styles.copy}>Kasada göster · {timeLabel(result.expires_at)}’e kadar</Text>
+        <Text style={styles.copy}>Kasada göster · Geçerlilik: {timeLabel(result.expires_at)}</Text>
         <Text selectable style={styles.code}>{result.code.match(/.{4}/g)?.join(' ')}</Text>
       </View> : <Text style={styles.copy}>{expired ? 'Kodun süresi doldu.'
         : 'Öğrenci başına bir kullanım.'}</Text>}

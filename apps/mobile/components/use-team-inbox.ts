@@ -20,7 +20,8 @@ export function useTeamInbox(client: SupabaseClient | null, member: string | nul
     if (signal?.aborted || request !== generation.current) return
     if (error || !Array.isArray(data)) setFailedMember(member)
     else {
-      setSnapshot({ member, items: data as TeamInboxItem[] })
+      setSnapshot(current => current?.member === member && JSON.stringify(current.items) === JSON.stringify(data)
+        ? current : { member, items: data as TeamInboxItem[] })
       setFailedMember(undefined)
     }
   }, [client, member])

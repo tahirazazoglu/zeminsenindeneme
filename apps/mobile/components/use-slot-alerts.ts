@@ -23,7 +23,8 @@ export function useSlotAlerts(client: SupabaseClient | null, member: string | nu
       setFailure('Boş saat bildirimleri yüklenemedi. Yeniden dene.')
       return
     }
-    setSnapshot({ member, items: data as SlotAlert[] })
+    setSnapshot(current => current?.member === member && JSON.stringify(current.items) === JSON.stringify(data)
+      ? current : { member, items: data as SlotAlert[] })
     setFailure('')
   }, [client, member])
 

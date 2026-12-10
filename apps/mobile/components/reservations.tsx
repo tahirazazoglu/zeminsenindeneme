@@ -107,7 +107,7 @@ export function Reservations({ facilities, upcoming, history, now, busy, openFac
         </View>
         <View style={styles.historyValue}>
           <Text style={styles.amount}>{money(item.price)}</Text>
-          <Text style={styles.status}>{item.status === 'cancelled' ? 'İptal edildi' : 'Süresi geçti'}</Text>
+          <Text style={styles.status}>{item.status === 'cancelled' ? 'İptal edildi' : 'Tamamlandı'}</Text>
         </View>
       </View>)}
     </View>}
