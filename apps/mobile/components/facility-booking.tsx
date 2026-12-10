@@ -2,7 +2,7 @@ import Feather from '@expo/vector-icons/Feather'
 import { useCallback, useEffect, useState, type ComponentRef } from 'react'
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import { dayKey, dayLabel, endOfSlot, money, preferredSport, timeLabel, type Facility, type Slot } from '@zemin/pilot'
-import { Disclosure, EmptyState, IconButton } from './student-controls'
+import { Disclosure, EmptyState } from './student-controls'
 import { color, displayFont } from './theme'
 
 const weekday = new Intl.DateTimeFormat('tr-TR', { timeZone: 'Europe/Istanbul', weekday: 'short' })
@@ -147,8 +147,16 @@ export function FacilityBooking({ facilities, selection, openMap, openListings, 
         <Feather name="clock" size={17} color={color.forest} aria-hidden />
         <Text style={styles.facilityActionText}>İlk boş saat</Text>
       </Pressable>}
-      {mapKey && <IconButton icon="map-pin" label="Konumu gör" onPress={() => openMap(mapKey)} tinted />}
-      <IconButton icon="users" label="Bu tesisteki açık ilanlar" onPress={() => openListings(facility)} tinted />
+      {mapKey && <Pressable accessibilityRole="button" accessibilityLabel="Konumu gör" onPress={() => openMap(mapKey)}
+        style={({ pressed }) => [styles.facilityAction, styles.facilityActionQuiet, pressed && styles.pressed]}>
+        <Feather name="map-pin" size={17} color={color.action} aria-hidden />
+        <Text style={styles.facilityActionText} aria-hidden>Konum</Text>
+      </Pressable>}
+      <Pressable accessibilityRole="button" accessibilityLabel="Bu tesisteki açık ilanlar" onPress={() => openListings(facility)}
+        style={({ pressed }) => [styles.facilityAction, styles.facilityActionQuiet, pressed && styles.pressed]}>
+        <Feather name="users" size={17} color={color.action} aria-hidden />
+        <Text style={styles.facilityActionText} aria-hidden>İlanlar</Text>
+      </Pressable>
     </View>
     {days.length === 0 ? <EmptyState icon="clock" title="Henüz rezervasyon saati yok" /> : <>
       <View style={styles.section}>
@@ -266,9 +274,10 @@ const styles = StyleSheet.create({
   dockWalletText: { color: color.accent, fontWeight: '800' },
   facilityName: { color: color.ink, fontFamily: displayFont, fontSize: 28 },
   singleFacility: { paddingVertical: 6, gap: 2 },
-  facilityActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
-  facilityAction: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, backgroundColor: color.accent, borderRadius: 8 },
-  facilityActionText: { color: color.action, fontSize: 13, fontWeight: '800' },
+  facilityActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  facilityAction: { minHeight: 48, userSelect: 'none', flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, backgroundColor: color.accent, borderRadius: 8 },
+  facilityActionQuiet: { backgroundColor: color.tint },
+  facilityActionText: { color: color.action, fontSize: 14, fontWeight: '800' },
   policyText: { flex: 1, color: color.muted, fontSize: 13, lineHeight: 19 },
   section: { gap: 8 },
   sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 },

@@ -18,7 +18,7 @@ export type NetworkSection = typeof sections[number]
 type ComposerState = Reservation | 'picker' | null
 
 type Props = {
-  renderHeader: (create?: () => void, filter?: ReactNode) => ReactNode
+  renderHeader: (filter?: ReactNode) => ReactNode
   client: SupabaseClient
   inbox: ReturnType<typeof useTeamInbox>
   scrollToTop: () => void
@@ -46,6 +46,8 @@ type Props = {
   decide: (id: string, accepted: boolean) => void
   withdraw: (application: Application, listing: Listing) => void
   publish: (payload: Operations['create_listing']) => Promise<boolean>
+  /** Receives the create-listing action while it is available, so the screen can offer it within thumb reach. */
+  reportCreate: (create: (() => void) | undefined) => void
 }
 
 function schedule(startsAt: string) {
@@ -148,7 +150,7 @@ function ListingComposer({ reservation, busy, close, publish }: {
   </View>
 }
 
-export function CampusNetwork({ renderHeader, client, inbox, scrollToTop, facilityFilter, sharedId, closeSharedListing, demoMode, facilities, preferredSports, clearFacilityFilter, openWallet, listings, applications, upcoming, now, balance, busy, section, setSection, composer, setComposer, openFacilities, openMap, apply, decide, withdraw, publish }: Props) {
+export function CampusNetwork({ renderHeader, client, inbox, scrollToTop, facilityFilter, sharedId, closeSharedListing, demoMode, facilities, preferredSports, clearFacilityFilter, openWallet, listings, applications, upcoming, now, balance, busy, section, setSection, composer, setComposer, openFacilities, openMap, apply, decide, withdraw, publish, reportCreate }: Props) {
   const [conversation, setConversation] = useState<string>()
   const [showSports, setShowSports] = useState(false)
   const [selectedSport, setSelectedSport] = useState<string>()
@@ -275,11 +277,18 @@ export function CampusNetwork({ renderHeader, client, inbox, scrollToTop, facili
     : section === 'İlanlarım' ? 'Henüz ilan açmadın' : 'Henüz başvurun yok'
   const startListing = () => setComposer(eligible.length === 1 ? eligible[0] : 'picker')
   const showCreate = section !== 'Başvurularım' && (visible.length > 0 || (section === 'Keşfet' && !!facilityFilter))
+  const startRef = useRef(startListing)
+  startRef.current = startListing
+  const canCreate = !sharedId && showCreate && !composer
+  useEffect(() => {
+    reportCreate(canCreate ? () => startRef.current() : undefined)
+    return () => reportCreate(undefined)
+  }, [canCreate, reportCreate])
   const sportToggle = showSportFilter || availableDays.size > 1 ? <IconButton icon="filter" label="Spor ve gün filtresi"
     tinted={showSports || !!activeSport || !!activeDay} expanded={showSports} onPress={() => setShowSports(current => !current)} /> : undefined
 
   return <View style={styles.stack}>
-    {renderHeader(!sharedId && showCreate ? startListing : undefined, sportToggle)}
+    {renderHeader(sportToggle)}
     {sharedId ? <View style={styles.subheader}>
       <IconButton label="Tüm ilanlara dön" icon="arrow-left" onPress={closeSharedListing} />
       <Text accessibilityRole="header" style={styles.heading}>Takım ilanı</Text>

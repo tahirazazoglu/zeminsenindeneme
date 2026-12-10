@@ -51,10 +51,14 @@ export default function StudentApp() {
   const [tab, setTab] = useState<StudentTab>('Harita')
   // The hour just booked, so Rezervasyonlar can offer the next steps for it once.
   const [justBooked, setJustBooked] = useState<string>()
+  // Kampüs Ağı's "İlan aç" sits above the tab bar, within thumb reach, instead of in the top corner.
+  const [networkCreate, setNetworkCreate] = useState<() => void>()
+  const reportNetworkCreate = useCallback((create: (() => void) | undefined) => setNetworkCreate(() => create), [])
   useEffect(() => { if (tab !== 'Rezervasyonlar') setJustBooked(undefined) }, [tab])
   const [listingMapOpen, setListingMapOpen] = useState(false)
   const mapFromListing = listingMapOpen && tab === 'Harita'
   const contentTab = mapFromListing ? 'Kampüs Ağı' : tab
+  const showNetworkCreate = contentTab === 'Kampüs Ağı' && !mapFromListing && !!networkCreate
   const closeSharedListing = useCallback(() => {
     setListingMapOpen(false)
     if (requestedListing) router.setParams({ ilan: undefined })
@@ -436,7 +440,8 @@ export default function StudentApp() {
       </View>}
       {!showingDirectory && (!showStudentNav || (contentTab !== 'Harita' && contentTab !== 'Fırsatlar')) &&
         <View style={[styles.shell, mapFromListing && styles.hidden]}>
-        <RefreshableScroll onRefresh={refreshStudentPage} refreshDisabled={busy || !!confirmation} role="main" ref={scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <RefreshableScroll onRefresh={refreshStudentPage} refreshDisabled={busy || !!confirmation} role="main" ref={scroll}
+          contentContainerStyle={[styles.content, showNetworkCreate && styles.contentAboveAction]} keyboardShouldPersistTaps="handled">
           {member && (!data || !showStudentNav) && profileButton}
           {error !== '' && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
           {(!client || !data) && <CampusEntry />}
@@ -476,12 +481,11 @@ export default function StudentApp() {
                 createListing={item => { setNetworkFacility(undefined); setComposer(item); setTab('Kampüs Ağı') }}
                 openListings={() => openNetwork('İlanlarım')} cancel={reviewCancellation} />}
 
-              {contentTab === 'Kampüs Ağı' && client && <CampusNetwork renderHeader={(create, filter) => <View style={styles.toolbar}>
+              {contentTab === 'Kampüs Ağı' && client && <CampusNetwork renderHeader={filter => <View style={styles.toolbar}>
                 <Text accessibilityRole="header" maxFontSizeMultiplier={1.65}
                   style={[styles.pageTitle, !!filter && width < 350 && styles.compactNetworkTitle]}>Kampüs Ağı</Text>
                 <View style={styles.toolbarActions}>
                   {filter}
-                  {create && <IconButton icon="plus" label="İlan aç" onPress={create} disabled={busy || !!confirmation} tinted />}
                   {profileButton}
                 </View>
               </View>} client={client} inbox={teamInbox} facilityFilter={filteredFacility}
@@ -494,10 +498,15 @@ export default function StudentApp() {
                 section={networkSection} setSection={setNetworkSection} composer={composer} setComposer={setComposer} openFacilities={() => { setComposer(null); openBooking() }}
                 apply={reviewApplication} openMap={openListingMap}
                 decide={reviewDecision} withdraw={reviewWithdrawal}
-                publish={payload => act('create_listing', payload)} />}
+                publish={payload => act('create_listing', payload)} reportCreate={reportNetworkCreate} />}
 
             </>}
         </RefreshableScroll>
+        {showNetworkCreate && <Pressable accessibilityRole="button" onPress={networkCreate} disabled={busy || !!confirmation}
+          style={({ pressed }) => [styles.floatingAction, (busy || !!confirmation) && styles.floatingDisabled, pressed && styles.floatingPressed]}>
+          <Feather name="plus" size={20} color={color.ink} aria-hidden />
+          <Text style={styles.floatingActionText}>İlan aç</Text>
+        </Pressable>}
         {data?.profile.role === 'student' && tab === 'Tesisler' && booking.selected && booking.facility && (
           <BookingDock slot={booking.selected} balance={data.balance} busy={busy || !!confirmation} openWallet={openWallet}
             onContinue={() => {
@@ -541,6 +550,13 @@ const styles = StyleSheet.create({
   loading: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   shell: { flex: 1, width: '100%', maxWidth: 680, alignSelf: 'center' },
   content: { paddingHorizontal: 16, paddingBottom: 24, gap: 13 },
+  contentAboveAction: { paddingBottom: 88 },
+  floatingAction: { position: 'absolute', right: 16, bottom: 16, minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 8,
+    paddingHorizontal: 20, borderRadius: 28, backgroundColor: color.accent, borderWidth: 1, borderColor: color.forest,
+    shadowColor: color.forest, shadowOpacity: .25, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 6, userSelect: 'none' },
+  floatingDisabled: { opacity: .5 },
+  floatingPressed: { transform: [{ scale: .97 }], opacity: .9 },
+  floatingActionText: { color: color.ink, fontSize: 16, fontWeight: '800' },
   iconButton: { width: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
   toolbar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingVertical: 3 },
   toolbarTitle: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 4 },

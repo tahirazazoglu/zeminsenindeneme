@@ -171,7 +171,9 @@ try {
   assert.equal(new URL(page.url()).searchParams.has('ilan'), false)
   const order = await page.getByText(/^QA (erken|sonraki)/).allTextContents()
   assert.deepEqual(order, ['QA sonraki tenis', 'QA erken halı saha'])
-  assert.equal(await page.getByRole('button', { name: 'İlan aç', exact: true }).textContent().then(text => text.includes('İlan aç')), false)
+  // "İlan aç" is a labelled floating action within thumb reach: lower part of the screen, at least 48 px tall.
+  const createListing = await page.getByRole('button', { name: 'İlan aç', exact: true }).boundingBox()
+  assert.ok(createListing && createListing.y > 844 * .6 && createListing.height >= 48, 'İlan aç başparmakla ulaşılabilir olmalı.')
   await page.setViewportSize({ width: 320, height: 760 })
   const sportFilter = page.getByRole('button', { name: 'Spor ve gün filtresi', exact: true })
   assert.equal(await sportFilter.getAttribute('aria-expanded'), 'false')

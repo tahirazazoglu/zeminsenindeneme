@@ -327,7 +327,7 @@ export default function CampusExplorer({ active = true, facilityId, bookingLinks
     <View style={styles.mapLayer} pointerEvents={panel ? 'none' : 'auto'} aria-hidden={!!panel}>
       <CampusMap key={mapInstance} state={mapState} onEvent={onMapEvent} interactive={active && !panel} />
       {canUseMap && !panel && <>
-        <View style={[styles.legend, liftedControls && { bottom: liftedControls.bottom + 54 }]} aria-hidden>
+        <View style={[styles.legend, liftedControls && { bottom: liftedControls.bottom + 56 }]} aria-hidden>
           <View style={styles.legendItem}><View style={styles.legendFacility} /><Text style={styles.legendText}>Tesis</Text></View>
           {showOffers && partners.length > 0 && <View style={styles.legendItem}><View style={styles.legendOffer} /><Text style={styles.legendText}>Fırsat</Text></View>}
         </View>
@@ -662,19 +662,19 @@ const styles = StyleSheet.create({
   mapSelectionName: { color: color.ink, fontSize: 15, fontWeight: '800' },
   mapSelectionNote: { color: color.action, fontSize: 12, fontWeight: '700' },
   dockClose: { minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' },
-  legend: { position: 'absolute', bottom: 97, left: 10, flexDirection: 'row', gap: 10, paddingHorizontal: 9, paddingVertical: 6, borderRadius: 8, backgroundColor: color.forest },
+  legend: { position: 'absolute', bottom: 112, left: 10, flexDirection: 'row', gap: 10, paddingHorizontal: 9, paddingVertical: 6, borderRadius: 8, backgroundColor: color.forest },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   legendFacility: { width: 10, height: 10, borderRadius: 5, backgroundColor: color.accent, borderWidth: 1.5, borderColor: color.forest, outlineWidth: 1, outlineColor: color.accent },
   legendOffer: { width: 9, height: 9, backgroundColor: color.offerMarker, transform: [{ rotate: '45deg' }] },
   legendText: { color: color.onDark, fontSize: 13, fontWeight: '700' },
-  mapModes: { position: 'absolute', bottom: 43, left: 10, flexDirection: 'row', backgroundColor: color.forest, borderRadius: 9, padding: 2, gap: 2 },
+  mapModes: { position: 'absolute', bottom: 56, left: 10, flexDirection: 'row', backgroundColor: color.forest, borderRadius: 9, padding: 2, gap: 2 },
   mode: { minWidth: 46, minHeight: 46, borderRadius: 7, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 6 },
   activeMode: { backgroundColor: color.accent },
   modeText: { color: color.onDark, fontSize: 13, fontWeight: '800' },
   activeModeText: { color: color.ink },
   disabled: { opacity: .43 },
-  mapTools: { position: 'absolute', right: 10, bottom: 12, gap: 2, borderRadius: 9, backgroundColor: color.forest, padding: 2 },
-  mapTool: { width: 46, height: 46, alignItems: 'center', justifyContent: 'center' },
+  mapTools: { position: 'absolute', right: 10, bottom: 12, gap: 6, borderRadius: 9, backgroundColor: color.forest, padding: 2 },
+  mapTool: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   attribution: { position: 'absolute', bottom: 0, left: 0, minHeight: 44, justifyContent: 'flex-end', alignItems: 'flex-start', paddingHorizontal: 8, paddingBottom: 6 },
   attributionText: { color: color.surface, backgroundColor: color.forest, fontSize: 11, padding: 4, borderRadius: 3 },
   mapNotice: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 35, backgroundColor: '#173029' },

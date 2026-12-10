@@ -249,7 +249,7 @@ const styles = StyleSheet.create({
   active: { backgroundColor: color.action, borderColor: color.action },
   filterText: { color: color.ink, fontWeight: '700', fontSize: 14 },
   activeText: { color: color.surface },
-  campaignRow: { flexDirection: 'row', alignItems: 'center' },
+  campaignRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   campaignCopy: { flex: 1, minWidth: 0 },
   bookmark: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   feedback: { color: color.action, fontSize: 14 },
