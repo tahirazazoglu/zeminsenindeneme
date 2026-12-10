@@ -222,6 +222,17 @@ export function CampusNetwork({ renderHeader, client, inbox, scrollToTop, facili
   const ordered = [...active, ...visible.filter(item => !open(item))]
   const firstPast = active.length
 
+  // Hooks stay above the early returns below: the composer and conversation views return before the list.
+  const startListing = () => setComposer(eligible.length === 1 ? eligible[0] : 'picker')
+  const showCreate = section !== 'Başvurularım' && (visible.length > 0 || (section === 'Keşfet' && !!facilityFilter))
+  const startRef = useRef(startListing)
+  startRef.current = startListing
+  const canCreate = !sharedId && showCreate && !composer && !conversation && section !== 'Mesajlar'
+  useEffect(() => {
+    reportCreate(canCreate ? () => startRef.current() : undefined)
+    return () => reportCreate(undefined)
+  }, [canCreate, reportCreate])
+
   if (composer === 'picker') return <View style={styles.stack}>
     {renderHeader()}
     <View style={styles.subheader}>
@@ -275,15 +286,6 @@ export function CampusNetwork({ renderHeader, client, inbox, scrollToTop, facili
       : activeSport ? 'Bu spor dalında açık ilan yok'
         : activeDay ? 'Bu gün için açık ilan yok' : 'Açık ilan yok')
     : section === 'İlanlarım' ? 'Henüz ilan açmadın' : 'Henüz başvurun yok'
-  const startListing = () => setComposer(eligible.length === 1 ? eligible[0] : 'picker')
-  const showCreate = section !== 'Başvurularım' && (visible.length > 0 || (section === 'Keşfet' && !!facilityFilter))
-  const startRef = useRef(startListing)
-  startRef.current = startListing
-  const canCreate = !sharedId && showCreate && !composer
-  useEffect(() => {
-    reportCreate(canCreate ? () => startRef.current() : undefined)
-    return () => reportCreate(undefined)
-  }, [canCreate, reportCreate])
   const sportToggle = showSportFilter || availableDays.size > 1 ? <IconButton icon="filter" label="Spor ve gün filtresi"
     tinted={showSports || !!activeSport || !!activeDay} expanded={showSports} onPress={() => setShowSports(current => !current)} /> : undefined
 

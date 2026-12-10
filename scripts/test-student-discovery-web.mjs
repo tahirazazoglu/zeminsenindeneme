@@ -174,6 +174,16 @@ try {
   // "İlan aç" is a labelled floating action within thumb reach: lower part of the screen, at least 48 px tall.
   const createListing = await page.getByRole('button', { name: 'İlan aç', exact: true }).boundingBox()
   assert.ok(createListing && createListing.y > 844 * .6 && createListing.height >= 48, 'İlan aç başparmakla ulaşılabilir olmalı.')
+  // Pressing it must open the composer (a single reservation) or the reservation picker, and closing returns to the list.
+  await page.getByRole('button', { name: 'İlan aç', exact: true }).click()
+  const picker = page.getByRole('heading', { name: 'Rezervasyon seç', exact: true })
+  const composerField = page.getByText('İlan açıklaması', { exact: true })
+  await picker.or(composerField).first().waitFor()
+  assert.equal(await page.getByRole('button', { name: 'İlan aç', exact: true }).count(), 0)
+  if (await picker.isVisible()) await page.getByRole('button', { name: 'Geri dön', exact: true }).click()
+  else await page.getByRole('button', { name: 'Vazgeç', exact: true }).click()
+  await page.getByRole('button', { name: 'İlan aç', exact: true }).waitFor()
+  assert.deepEqual(pageErrors, [])
   await page.setViewportSize({ width: 320, height: 760 })
   const sportFilter = page.getByRole('button', { name: 'Spor ve gün filtresi', exact: true })
   assert.equal(await sportFilter.getAttribute('aria-expanded'), 'false')
