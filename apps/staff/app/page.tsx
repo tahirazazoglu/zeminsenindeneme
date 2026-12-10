@@ -5,6 +5,7 @@ import { createClient, dateTime, dayKey, dayLabel, endOfSlot, money, parseMoney,
 import { usePilot } from '@zemin/pilot/react'
 import { OfferCheckout } from './offer-checkout'
 import { OfferManagement } from './offer-management'
+import { OperationsHealth } from './operations-health'
 import { SlotCalendar } from './slot-calendar'
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL
@@ -306,8 +307,9 @@ export default function StaffPage() {
       </form>
       : !data ? <section className="card"><p>Panel verileri yükleniyor.</p><button onClick={() => void refresh()}>Yenile</button></section>
       : data.profile.role !== 'staff' ? <section className="card"><h2>Öğrenci hesabı</h2><p>Bu panel tesis görevlileri içindir. Öğrenci işlemleri için mobil uygulamayı açın.</p></section>
-      : !facility ? null
+      : !facility ? <OperationsHealth key={`health-${member}`} client={client} />
       : <>
+        <OperationsHealth key={`health-${member}`} client={client} />
         <div className="toolbar">
           <label>Tesis<select value={facility.id} onChange={event => { setSelectedId(event.target.value); setFailedForm(''); setSlotError(''); setNotice(''); setSlotDate(''); setSelectedHour(''); setAllDays(false); setReservationStatus('all') }}>
             {data.facilities.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}

@@ -68,6 +68,8 @@ try {
   await page.goto(base)
   await signIn(page, 'gorevli@example.com')
   await page.getByRole('heading', { name: 'Saat planı', exact: true }).waitFor()
+  // The seeded staff account is an offer operator, so it sees the operations health line or alert.
+  await page.locator('.healthLine, .healthAlert').first().waitFor()
   await page.getByRole('combobox', { name: /^Tesis/ }).selectOption(facility)
   await page.locator('input[name="calendar-day"]').fill(tomorrow)
 
@@ -113,7 +115,7 @@ try {
   const { violations } = await page.evaluate(() => window.axe.run(document, { resultTypes: ['violations'] }))
   const serious = violations.filter(item => ['serious', 'critical'].includes(item.impact))
   assert.deepEqual(serious.map(item => `${item.id}: ${item.nodes.length}`), [])
-  console.log('Görevli paneli tarayıcı testi geçti: toplu saat, doğrulama, görevli iptali ve iade, kullanım sınırı, canlı yenileme ve erişilebilirlik.')
+  console.log('Görevli paneli tarayıcı testi geçti: toplu saat, doğrulama, görevli iptali ve iade, kullanım sınırı, canlı yenileme, operasyon durumu ve erişilebilirlik.')
 } catch (error) {
   if (process.env.STAFF_FAILURE_SCREENSHOT) await browser?.contexts()[0]?.pages()[0]?.screenshot({ path: process.env.STAFF_FAILURE_SCREENSHOT, fullPage: true })
   throw error

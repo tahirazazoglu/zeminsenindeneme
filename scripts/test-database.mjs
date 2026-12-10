@@ -398,6 +398,17 @@ try {
   await db.query(await readFile('supabase/migrations/20261210000100_operations_hardening.sql', 'utf8'))
   await testOperations({ db, a, b, c, staff, guest, facility: facility[0], otherFacility: facility[1], action, dashboard })
   console.log('İşletim testleri geçti: girdi doğrulama, toplu saat, kullanım sınırı, ilan fiyat sınırı, başvuru geri çekme, görevli iptali, mutabakat yalıtımı, para değişmezleri ve fonksiyon yetkileri.')
+  await db.query(await readFile('supabase/migrations/20261210000300_operations_health.sql', 'utf8'))
+  const health = async connection => (await connection.query('select public.pilot_operations_health() as value')).rows[0].value
+  await assert.rejects(health(b), /FORBIDDEN/)
+  await assert.rejects(guest.query('select public.pilot_operations_health()'), /permission denied/)
+  const healthy = await health(staff)
+  assert.deepEqual([healthy.overdue_listings, healthy.stale_pushes, healthy.ledger_drift, healthy.settlement], [0, 0, 0, null])
+  const { rows: [drifting] } = await db.query("select id, price from pilot.applications where status = 'expired' limit 1")
+  await db.query("update pilot.applications set status = 'pending' where id = $1", [drifting.id])
+  assert.equal((await health(staff)).ledger_drift, 1)
+  await db.query("update pilot.applications set status = 'expired' where id = $1", [drifting.id])
+  console.log('Operasyon sağlığı testleri geçti: operatör kapsamı, gecikmiş mutabakat, bildirim kuyruğu ve defter tutarlılığı.')
 
   async function actionForSameActor(id) {
     const connection = await connect()
