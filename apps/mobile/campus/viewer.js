@@ -24,7 +24,9 @@
   let state = { offers: [], selected: null, visible: facilities.map(place => place.id), route: [], startName: '', headerHeight: 155, selectionHeight: 0, mode: '3d', camera: { id: 0, type: 'overview' }, reduced: true }
   let processedCamera = -1
   const markerButtons = new Map()
-  const mapExtent = [[34.506, 36.770], [34.552, 36.802]]
+  // How far the camera may travel. Phones are portrait: fitting the whole campus width shows ~5 km of
+  // height, so the box is taller than the campus to leave room to pan up and down.
+  const mapExtent = [[34.506, 36.749], [34.552, 36.824]]
   const terrainOptions = { source: 'elevation', exaggeration: 1 }
 
   function send(type, extra = {}) {
@@ -234,6 +236,20 @@
       setEngine(canvasMap(), '2d')
     }
     map.on('webglcontextlost', fallback)
+
+    // maxBounds stops zooming out once the screen fills the box on one axis, which locks panning on that
+    // axis. Keep the furthest zoom a little inside that point so the map can move in every direction.
+    const mercator = ([lng, lat]) => [(lng + 180) / 360, (1 - Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360)) / Math.PI) / 2]
+    const zoomFloor = () => {
+      const { clientWidth: width, clientHeight: height } = map.getContainer()
+      if (!width || !height) return
+      const [west, north] = mercator([mapExtent[0][0], mapExtent[1][1]])
+      const [east, south] = mercator([mapExtent[1][0], mapExtent[0][1]])
+      const cover = Math.max(Math.log2(width / (512 * (east - west))), Math.log2(height / (512 * (south - north))))
+      map.setMinZoom(Math.max(12, cover + .3))
+    }
+    zoomFloor()
+    map.on('resize', zoomFloor)
 
     map.once('load', () => {
       clearTimeout(fallbackTimer)
