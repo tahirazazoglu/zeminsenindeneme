@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { dateTime, money, offerCategories, parseMoney, type OfferAdminData, type SupabaseClient } from '@zemin/pilot'
 
 import { OfferReport } from './offer-report'
@@ -27,6 +27,8 @@ export function OfferManagement({ client }: { client: SupabaseClient }) {
   const [notice, setNotice] = useState('')
   const [reportBusinessId, setReportBusinessId] = useState('')
   const [placementVersion, setPlacementVersion] = useState(0)
+  const [stopping, setStopping] = useState<string | null>(null)
+  const stopDialog = useRef<HTMLDialogElement>(null)
 
   const refresh = useCallback(async (signal?: AbortSignal) => {
     const request = client.rpc('campus_offers_admin')
@@ -38,8 +40,13 @@ export function OfferManagement({ client }: { client: SupabaseClient }) {
       else setError('Fırsat yönetimi verileri yüklenemedi.')
       return
     }
+    setError('')
     setData(result.data as OfferAdminData)
   }, [client])
+
+  useEffect(() => {
+    if (stopping && !stopDialog.current?.open) stopDialog.current?.showModal()
+  }, [stopping])
 
   useEffect(() => {
     const abort = new AbortController()
@@ -47,7 +54,10 @@ export function OfferManagement({ client }: { client: SupabaseClient }) {
     return () => abort.abort()
   }, [refresh])
 
-  if (!data) return error ? <p role="alert" className="error">{error}</p> : null
+  if (!data) return error ? <div>
+    <p role="alert" className="error">{error}</p>
+    <button type="button" className="secondary" onClick={() => void refresh()}>Yeniden dene</button>
+  </div> : null
   const business = data.businesses.find(item => item.id === businessId)
   const campaign = data.campaigns.find(item => item.id === campaignId)
 
@@ -202,9 +212,23 @@ export function OfferManagement({ client }: { client: SupabaseClient }) {
         <td>{money(item.amount)} · {item.payment_reference}</td>
         <td>{item.cancelled_at ? 'Durduruldu' : Date.parse(item.ends_at) <= Date.now() ? 'Süresi doldu' :
           <button type="button" className="secondary" disabled={busy}
-            onClick={() => void save('cancel_placement', { id: item.id })}>Sponsorluğu durdur</button>}</td>
+            onClick={() => setStopping(item.id)}>Sponsorluğu durdur</button>}</td>
       </tr>)}</tbody>
     </table></div>}
+    <dialog ref={stopDialog} aria-labelledby="stop-dialog-title" onClose={() => setStopping(null)}
+      onCancel={event => { if (busy) event.preventDefault() }}>
+      {stopping && <div className="dialogBody">
+        <h2 id="stop-dialog-title">Sponsorluğu durdur</h2>
+        <p>Kampanya sponsorlu görünürlüğünü hemen kaybeder. Bu işlem geri alınamaz; yeniden sponsorluk için yeni bir ödeme kaydı girmeniz gerekir.</p>
+        <div className="dialogActions">
+          <button className="secondary" type="button" autoFocus disabled={busy} onClick={() => stopDialog.current?.close()}>Vazgeç</button>
+          <button type="button" className="dangerButton" disabled={busy} onClick={() => {
+            const id = stopping
+            void save('cancel_placement', { id }).then(() => stopDialog.current?.close())
+          }}>Sponsorluğu durdur</button>
+        </div>
+      </div>}
+    </dialog>
   </section>
 }
 

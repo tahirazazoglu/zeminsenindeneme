@@ -103,6 +103,12 @@ python3 scripts/build-campus-terrain.py /tmp/ciftlikkoy-dem
 - Görevli tesis bazında saatleri açıp kapatır, rezervasyon penceresi, saatlik fiyat ve iptal süresini belirler. Mevcut rezervasyonlar fiyatı ve iptal süresini saklar.
 - Öğrenci bir saatlik dilimi alır ve test ücreti düşer. Sunucu fiyat değişmişse yeni fiyat için tekrar onay ister. Uygun iptal dilimi tekrar açar, rezervasyon ücretini ve bağlı başvuru blokelerini iade eder.
 - Her rezervasyondan bir ilan açılır. Başvuru tutarı en az 5 TL’dir. Başvuru reddedilirse bloke kalkar. Kabul kontenjan ayırır ve tutar başlangıca kadar blokede kalır. Dakikalık görev, kabul edilen tutarı 5 TL test hizmet bedeli ve ilan sahibinin payı olarak kaydeder. Kararsız başvuruları iade eder.
+- Görevli bir tarih aralığında seçili günler ve saatler için toplu saat açabilir. Takvimde zaten bulunan saatler atlanır. Tek istekte en fazla 200 saat açılır.
+- Görevli, başlamamış bir rezervasyonu gerekçe yazarak iptal edebilir (hava, bakım). Saat kapanır, öğrencinin ücreti ve ilandaki bütün katılım blokeleri iade edilir. Öğrenci uygulamada gerekçeyi görür. Saat takvimden yeniden yayımlanabilir.
+- Her tesiste bir öğrencinin aynı anda tutabileceği başlamamış rezervasyon sayısı sınırlıdır (varsayılan 3, görevli 1–20 arası ayarlar).
+- İlan sahibinin oyunculardan alacağı toplam tutar, hizmet bedelinden sonra saha ücretini aşamaz. Uygulama kişi başı üst sınırı ilan formunda gösterir.
+- Öğrenci, onay bekleyen başvurusunu geri çekip blokesini hemen geri alabilir. İlan dolduğunda bekleyen diğer başvuruların blokesi de hemen iade edilir.
+- Görevli paneli verileri sekme açıkken 30 saniyede bir yeniler. Bugün başlamış saatleri "Geçmiş" olarak ve rezervasyonların altında kabul edilen takım oyuncularını gösterir.
 - Arka uç, kapalı pilotun yazma işlemlerini tek işlem kilidiyle sıralar. Böylece kontenjan, bakiye ve iptal birbiriyle yarıştığında tutarlı kalır. Pilot yükü arttığında kilit kapsamı performans ölçümlerine göre yeniden ele alınabilir.
 
 ## Kontrol ve dağıtım
@@ -112,10 +118,15 @@ npm run typecheck
 npm run campus:test
 npm run db:test
 npm run db:test-api
+npm run test:slot-alerts
 npm run build -w @zemin/staff
 cd apps/mobile
 npx expo export --platform all
 ```
+
+Tarayıcı testleri için Expo web önizlemesini (`npm run mobile -- --web`) ve görevli panelini (`npm run staff -- --hostname 127.0.0.1`) açık tutun. Ardından `npm run test:student-discovery` ve `npm run test:staff-web` çalıştırın. Görevli testi kendi geçici tesisini oluşturur ve sonunda siler.
+
+GitHub Actions, her gönderimde typecheck, kampüs, bildirim ve veritabanı testlerini PostgreSQL 17 ile, panel derlemesini de ayrıca çalıştırır.
 
 HTTP testi yerel test hesapları, Mailpit ve Supabase API üzerinden çalışır. Test sonunda bakiyeler iade edilir ve test saati kapatılır.
 

@@ -17,9 +17,13 @@ export function SlotCalendar({ facilityName, slots, showDates, studentsByStart, 
   const [selected, setSelected] = useState<Slot | null>(null)
   const [failed, setFailed] = useState(false)
   const dialog = useRef<HTMLDialogElement>(null)
-  const available = slots.filter(slot => !slot.booked && slot.published).length
-  const booked = slots.filter(slot => slot.booked).length
-  const closed = slots.length - available - booked
+  const now = Date.now()
+  const started = (slot: Slot) => Date.parse(slot.starts_at) <= now
+  const past = slots.filter(started).length
+  const upcoming = slots.filter(slot => !started(slot))
+  const available = upcoming.filter(slot => !slot.booked && slot.published).length
+  const booked = upcoming.filter(slot => slot.booked).length
+  const closed = upcoming.length - available - booked
 
   useEffect(() => {
     if (selected && !dialog.current?.open) dialog.current?.showModal()
@@ -43,12 +47,14 @@ export function SlotCalendar({ facilityName, slots, showDates, studentsByStart, 
       <div><dt>Açık ve boş</dt><dd>{available}</dd></div>
       <div><dt>Rezerve</dt><dd>{booked}</dd></div>
       <div><dt>Kapalı</dt><dd>{closed}</dd></div>
+      <div><dt>Geçmiş</dt><dd>{past}</dd></div>
     </dl>
     {slots.length === 0 ? <p className="muted">Bu görünümde yayımlanmış veya kapatılmış saat yok.</p> : <div className="tableWrap"><table>
       <thead><tr><th scope="col">Saat</th><th scope="col">Durum</th><th scope="col">İşlem</th></tr></thead>
       <tbody>{slots.map((slot, index) => {
         const key = dayKey(slot.starts_at)
         const student = studentsByStart.get(Date.parse(slot.starts_at))
+        const over = started(slot)
         const showDay = showDates && (index === 0 || dayKey(slots[index - 1].starts_at) !== key)
         return <tr key={slot.id}>
           <th scope="row">
@@ -56,12 +62,12 @@ export function SlotCalendar({ facilityName, slots, showDates, studentsByStart, 
             <span className="slotTime">{timeLabel(slot.starts_at)} – {timeLabel(endOfSlot(slot.starts_at))}</span>
           </th>
           <td>
-            <span className={`slotStatus ${slot.booked ? 'slotBooked' : slot.published ? 'slotOpen' : 'slotClosed'}`}>
-              {slot.booked ? 'Rezerve' : slot.published ? 'Açık' : 'Kapalı'}
+            <span className={`slotStatus ${over ? 'slotPast' : slot.booked ? 'slotBooked' : slot.published ? 'slotOpen' : 'slotClosed'}`}>
+              {over ? 'Geçmiş' : slot.booked ? 'Rezerve' : slot.published ? 'Açık' : 'Kapalı'}
             </span>
             {slot.booked && student && <span className="slotStudent">{student}</span>}
           </td>
-          <td>{slot.booked ? '—' : <button className="secondary rowAction" disabled={busy}
+          <td>{slot.booked || over ? '—' : <button className="secondary rowAction" disabled={busy}
             aria-label={`${dateTime(slot.starts_at)} · ${slot.published ? 'Saati kapat' : 'Saati yayımla'}`}
             onClick={() => { setSelected(slot); setFailed(false) }}>{slot.published ? 'Kapat' : 'Yayımla'}</button>}</td>
         </tr>

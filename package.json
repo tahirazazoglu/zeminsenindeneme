@@ -21,7 +21,8 @@
     "db:stop": "supabase stop",
     "db:test-api": "node scripts/test-api.mjs",
     "test:slot-alerts": "node --test scripts/test-slot-alert-dispatch.mjs",
-    "test:student-discovery": "node scripts/test-student-discovery-web.mjs"
+    "test:student-discovery": "node scripts/test-student-discovery-web.mjs",
+    "test:staff-web": "node scripts/test-staff-web.mjs"
   },
   "dependencies": {
     "esbuild": "0.28.2",

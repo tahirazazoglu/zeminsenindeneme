@@ -2,7 +2,7 @@ import Feather from '@expo/vector-icons/Feather'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import {
-  applicationLabels, dayKey, dayLabel, endOfSlot, money, parseMoney, timeLabel,
+  applicationLabels, dayKey, dayLabel, endOfSlot, maxListingPrice, money, parseMoney, timeLabel,
   preferredSport, studentSports, type Facility, type StudentSport, type Application, type Listing, type Operations, type Reservation, type SupabaseClient,
 } from '@zemin/pilot'
 import { Button, Disclosure, EmptyState, Field, IconButton, SectionTabs } from './student-controls'
@@ -43,7 +43,8 @@ type Props = {
   openFacilities: () => void
   openMap: (facilityId: string) => void
   apply: (listing: Listing) => void
-  decide: (id: string, accepted: boolean) => Promise<boolean>
+  decide: (id: string, accepted: boolean) => void
+  withdraw: (application: Application, listing: Listing) => void
   publish: (payload: Operations['create_listing']) => Promise<boolean>
 }
 
@@ -98,7 +99,11 @@ function ListingComposer({ reservation, busy, close, publish }: {
     const capacity = Number(places)
     if (price === null || price < 500 || price > 10000000 || !Number.isInteger(capacity)
       || capacity < 1 || capacity > 30 || !description.trim() || description.trim().length > 300) {
-      setError('1–30 oyuncu, 5–100.000 TL katılım tutarı ve en fazla 300 karakter açıklama girin.')
+      setError('1–30 oyuncu, 5–100.000 TL katılım tutarı ve en fazla 300 karakter açıklama gir.')
+      return
+    }
+    if (price > maxListingPrice(reservation.price, capacity)) {
+      setError(`${capacity} oyuncu için kişi başı en fazla ${money(maxListingPrice(reservation.price, capacity))} isteyebilirsin.`)
       return
     }
     setError('')
@@ -115,7 +120,8 @@ function ListingComposer({ reservation, busy, close, publish }: {
       <Field label="Aranan oyuncu sayısı" value={places} change={setPlaces} mode="numeric" />
       <Field label="Kişi başı katılım (TL)" value={fee} change={setFee} mode="decimal" />
       <Field label="İlan açıklaması" value={description} change={setDescription} multiline maxLength={300} />
-      <Text style={styles.muted}>5 TL test hizmet bedeli dahil.</Text>
+      <Text style={styles.muted}>5 TL test hizmet bedeli dahil.{Number.isInteger(Number(places)) && Number(places) >= 1 && Number(places) <= 30
+        ? ` Kişi başı en fazla ${money(maxListingPrice(reservation.price, Number(places)))}: oyuncular saha ücretini paylaşır, kâr bırakmaz.` : ''}</Text>
       {error !== '' && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
       <View style={styles.actions}>
         <Button label="İlanı yayımla" disabled={busy} onPress={() => void submit()} />
@@ -125,7 +131,7 @@ function ListingComposer({ reservation, busy, close, publish }: {
   </View>
 }
 
-export function CampusNetwork({ renderHeader, client, inbox, scrollToTop, facilityFilter, sharedId, closeSharedListing, demoMode, facilities, preferredSports, clearFacilityFilter, openWallet, listings, applications, upcoming, now, balance, busy, section, setSection, composer, setComposer, openFacilities, openMap, apply, decide, publish }: Props) {
+export function CampusNetwork({ renderHeader, client, inbox, scrollToTop, facilityFilter, sharedId, closeSharedListing, demoMode, facilities, preferredSports, clearFacilityFilter, openWallet, listings, applications, upcoming, now, balance, busy, section, setSection, composer, setComposer, openFacilities, openMap, apply, decide, withdraw, publish }: Props) {
   const [conversation, setConversation] = useState<string>()
   const [showSports, setShowSports] = useState(false)
   const [selectedSport, setSelectedSport] = useState<string>()
@@ -353,8 +359,11 @@ export function CampusNetwork({ renderHeader, client, inbox, scrollToTop, facili
               <Button label="Cüzdanı aç" secondary onPress={openWallet} />
             </View>
           )}
-          {request && isOpen && (request.status === 'pending' || request.status === 'accepted') &&
-            <Button label="Hazır mesaj" secondary onPress={() => openConversation(request.id)} />}
+          {request && isOpen && (request.status === 'pending' || request.status === 'accepted') && <View style={styles.actions}>
+            <Button label="Hazır mesaj" secondary onPress={() => openConversation(request.id)} />
+            {request.status === 'pending' && <Button label="Başvuruyu geri çek" secondary disabled={busy}
+              onPress={() => withdraw(request, item)} />}
+          </View>}
           {item.mine && incoming.length > 0 && <Disclosure label={`Başvurular · ${incoming.length}`}>
             {[...incoming.filter(entry => entry.status === 'pending'), ...incoming.filter(entry => entry.status !== 'pending')].map(entry =>
               <View key={entry.id} style={styles.request}>
@@ -364,8 +373,8 @@ export function CampusNetwork({ renderHeader, client, inbox, scrollToTop, facili
                 </View>
                 {isOpen && (entry.status === 'pending' || entry.status === 'accepted') && <View style={styles.actions}>
                   {entry.status === 'pending' && <>
-                    <Button label="Kabul et" disabled={busy || remaining === 0} onPress={() => void decide(entry.id, true)} />
-                    <Button label="Reddet" secondary disabled={busy} onPress={() => void decide(entry.id, false)} />
+                    <Button label="Kabul et" disabled={busy || remaining === 0} onPress={() => decide(entry.id, true)} />
+                    <Button label="Reddet" secondary disabled={busy} onPress={() => decide(entry.id, false)} />
                   </>}
                   <Button label="Hazır mesaj" secondary onPress={() => openConversation(entry.id)} />
                 </View>}

@@ -31,9 +31,19 @@ export function Reservations({ facilities, upcoming, history, now, busy, openFac
   const calendar = useSlotCalendar('reservation')
   const active = section === 'Yaklaşan'
   const records = active ? upcoming : history
+  // Hours the facility closed that would still have been ahead: the student must not miss these.
+  const closures = history.filter(item => item.cancelled_by === 'staff' && Date.parse(item.starts_at) > now)
 
   return <View style={styles.stack}>
     <SectionTabs items={sections} selected={section} onSelect={setSection} label="Rezervasyon durumu" />
+    {active && closures.map(item => <View key={item.id} style={styles.closure} role="alert">
+      <Feather name="alert-triangle" size={18} color={color.danger} aria-hidden />
+      <View style={styles.historyCopy}>
+        <Text style={styles.closureTitle}>{item.facility_name} · {dayLabel(item.starts_at)} {timeLabel(item.starts_at)} tesis tarafından iptal edildi</Text>
+        {item.cancel_reason && <Text style={styles.closureBody}>Gerekçe: {item.cancel_reason}</Text>}
+        <Text style={styles.closureBody}>{money(item.price)} test bakiyene iade edildi.{item.listing_id ? ' İlanındaki katılım blokeleri de iade edildi.' : ''}</Text>
+      </View>
+    </View>)}
     {records.length === 0 && (active
       ? <EmptyState icon="calendar" title="Yaklaşan rezervasyon yok">
         <Button label="Tesisleri gör" onPress={openFacilities} />
@@ -104,10 +114,11 @@ export function Reservations({ facilities, upcoming, history, now, busy, openFac
         <View style={styles.historyCopy}>
           <Text style={styles.historyTitle}>{item.facility_name}</Text>
           <Text style={styles.muted}>{dayLabel(item.starts_at)} · {timeLabel(item.starts_at)}–{timeLabel(endOfSlot(item.starts_at))}</Text>
+          {item.cancelled_by === 'staff' && item.cancel_reason && <Text style={styles.muted}>Tesis gerekçesi: {item.cancel_reason}</Text>}
         </View>
         <View style={styles.historyValue}>
           <Text style={styles.amount}>{money(item.price)}</Text>
-          <Text style={styles.status}>{item.status === 'cancelled' ? 'İptal edildi' : 'Tamamlandı'}</Text>
+          <Text style={styles.status}>{item.status !== 'cancelled' ? 'Tamamlandı' : item.cancelled_by === 'staff' ? 'Tesis iptal etti' : 'İptal edildi'}</Text>
         </View>
       </View>)}
     </View>}
@@ -141,5 +152,8 @@ const styles = StyleSheet.create({
   historyCopy: { flexGrow: 1, flexShrink: 1, minWidth: 135, gap: 3 },
   historyTitle: { color: color.ink, fontWeight: '800', fontSize: 15 },
   historyValue: { gap: 3, alignItems: 'flex-end' },
+  closure: { flexDirection: 'row', gap: 10, alignItems: 'flex-start', padding: 12, borderRadius: 10, backgroundColor: color.dangerTint, borderWidth: 1, borderColor: color.danger },
+  closureTitle: { color: color.ink, fontSize: 14, fontWeight: '800' },
+  closureBody: { color: color.ink, fontSize: 13 },
   status: { color: color.muted, fontSize: 12, fontWeight: '700' },
 })

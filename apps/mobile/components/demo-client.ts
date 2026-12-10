@@ -1,4 +1,4 @@
-import { createClient, type CampusOffer, type CampusPartner, type Dashboard, type Facility, type Listing,
+import { createClient, maxListingPrice, type CampusOffer, type CampusPartner, type Dashboard, type Facility, type Listing,
   type Slot, type SlotAlert, type StudentDetails, type TeamInboxItem, type TeamMessage, type TeamThread } from '@zemin/pilot'
 
 export const demoEmail = 'ogrenci@zeminsenin.example'
@@ -14,8 +14,8 @@ export function createDemoClient() {
   const slotStart = (offset: number, time: number) => new Date(tomorrow + offset * day + time * hour).toISOString()
   const practice = { offset: 1, time: 18 }
   const facilities: Facility[] = [
-    { id: 'demo-football', name: 'Vadi Halı Saha', sport: 'Halı saha', campus_map_key: 'vadi-football', price: 60000, advance_days: 7, cancel_minutes: 120 },
-    { id: 'demo-tennis', name: 'Vadi Tenis Kortları', sport: 'Tenis', campus_map_key: 'vadi-tennis', price: 20000, advance_days: 7, cancel_minutes: 60 },
+    { id: 'demo-football', name: 'Vadi Halı Saha', sport: 'Halı saha', campus_map_key: 'vadi-football', price: 60000, advance_days: 7, cancel_minutes: 120, max_active_per_student: 3 },
+    { id: 'demo-tennis', name: 'Vadi Tenis Kortları', sport: 'Tenis', campus_map_key: 'vadi-tennis', price: 20000, advance_days: 7, cancel_minutes: 60, max_active_per_student: 3 },
   ]
   const slots: Slot[] = Array.from({ length: 4 }, (_, offset) => [16, 17, 18, 19].flatMap(time => facilities.map(facility => ({
     id: `${facility.id}-${offset}-${time}`, facility: facility.id, facility_name: facility.name,
@@ -76,12 +76,14 @@ export function createDemoClient() {
       const slot = slots.find(item => item.id === id)
       const facility = facilities.find(item => item.id === slot?.facility)
       if (!slot || !facility || slot.booked || Date.parse(slot.starts_at) <= Date.now()) return failure('SLOT_TAKEN')
+      if (data.reservations.filter(item => item.facility === facility.id && item.status === 'confirmed'
+        && Date.parse(item.starts_at) > Date.now()).length >= facility.max_active_per_student) return failure('BOOKING_LIMIT')
       if (data.balance < slot.price) return failure('INSUFFICIENT_BALANCE')
       slot.booked = true
       const reservation = {
         id: `reservation-${data.reservations.length + 1}`, facility: facility.id, facility_name: facility.name,
         starts_at: slot.starts_at, student_name: data.profile.name, status: 'confirmed' as const, price: slot.price,
-        cancel_minutes: facility.cancel_minutes, listing_id: null,
+        cancel_minutes: facility.cancel_minutes, listing_id: null, cancelled_by: null, cancel_reason: null, team: null,
       }
       data.reservations.push(reservation)
       movement('reservation_charge', -slot.price)
@@ -91,6 +93,7 @@ export function createDemoClient() {
       const reservation = data.reservations.find(item => item.id === id && item.status === 'confirmed')
       if (!reservation) return failure('NOT_FOUND')
       reservation.status = 'cancelled'
+      reservation.cancelled_by = 'student'
       const slot = slots.find(item => item.facility === reservation.facility && item.starts_at === reservation.starts_at)
       if (slot) slot.booked = false
       const listing = listings.find(item => item.id === reservation.listing_id)
@@ -101,6 +104,7 @@ export function createDemoClient() {
     if (operation === 'create_listing') {
       const reservation = data.reservations.find(item => item.id === id && item.status === 'confirmed' && !item.listing_id)
       if (!reservation) return failure('NOT_FOUND')
+      if (Number(payload.price) > maxListingPrice(reservation.price, Number(payload.capacity))) return failure('LISTING_PRICE_LIMIT')
       reservation.listing_id = `listing-${listings.length + 1}`
       listings.push({ id: reservation.listing_id, reservation: id, facility_id: reservation.facility, facility_name: reservation.facility_name,
         starts_at: reservation.starts_at, owner_name: data.profile.name, description: String(payload.description),
@@ -117,6 +121,14 @@ export function createDemoClient() {
       threads.set(application, { application, other_name: listing.owner_name, facility_name: listing.facility_name,
         starts_at: listing.starts_at, writable: true, messages: [] })
       return success({ id: application })
+    }
+    if (operation === 'withdraw') {
+      const application = data.applications.find(item => item.id === id && item.mine && item.status === 'pending')
+      if (!application) return failure('FORBIDDEN')
+      application.status = 'withdrawn'
+      threads.delete(application.id)
+      movement('application_release', application.price)
+      return success({ id })
     }
     return failure('INVALID_INPUT')
   }

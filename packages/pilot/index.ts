@@ -1,11 +1,17 @@
 export { createClient } from '@supabase/supabase-js'
 export type { SupabaseClient, SupportedStorage } from '@supabase/supabase-js'
 
-export type Facility = { id: string; name: string; sport: string; campus_map_key?: string | null; price: number; advance_days: number; cancel_minutes: number }
+export type Facility = { id: string; name: string; sport: string; campus_map_key?: string | null; price: number; advance_days: number; cancel_minutes: number; max_active_per_student: number }
 export type Slot = { id: string; facility: string; facility_name: string; starts_at: string; published: boolean; booked: boolean; price: number }
-export type Reservation = { id: string; facility: string; facility_name: string; starts_at: string; student_name: string; status: 'confirmed' | 'cancelled'; price: number; cancel_minutes: number; listing_id: string | null }
+export type Reservation = {
+  id: string; facility: string; facility_name: string; starts_at: string; student_name: string; status: 'confirmed' | 'cancelled'
+  price: number; cancel_minutes: number; listing_id: string | null
+  cancelled_by: 'student' | 'staff' | null; cancel_reason: string | null
+  /** Accepted teammates, only for staff. */
+  team: string[] | null
+}
 export type Listing = { id: string; reservation: string; facility_id: string; facility_name: string; starts_at: string; owner_name: string; description: string; capacity: number; filled: number; price: number; mine: boolean; status: 'open' | 'cancelled' | 'settled' }
-export type Application = { id: string; listing: string; student_name: string; price: number; mine: boolean; status: 'pending' | 'accepted' | 'rejected' | 'refunded' | 'expired' | 'settled' }
+export type Application = { id: string; listing: string; student_name: string; price: number; mine: boolean; status: 'pending' | 'accepted' | 'rejected' | 'refunded' | 'expired' | 'settled' | 'withdrawn' }
 export type Dashboard = {
   profile: { id: string; name: string; role: 'student' | 'staff' }
   balance: number
@@ -18,13 +24,16 @@ export type Dashboard = {
   movements: { id: number; kind: string; amount: number; created_at: string }[]
 }
 export type Operations = {
-  facility_rules: { id: string; price: number; advance_days: number; cancel_minutes: number }
+  facility_rules: { id: string; price: number; advance_days: number; cancel_minutes: number; max_active_per_student?: number }
   add_slot: { id: string; starts_at: string }
+  add_slots: { id: string; starts_at: string[] }
+  staff_cancel: { id: string; reason: string }
   publish_slot: { id: string; published: boolean }
   reserve: { id: string; price: number }
   cancel: { id: string }
   create_listing: { id: string; capacity: number; price: number; description: string }
   apply: { id: string }
+  withdraw: { id: string }
   decide: { id: string; accepted: boolean }
 }
 
@@ -43,6 +52,12 @@ export const dayLabel = (value: string) => calendarLabel.format(new Date(value))
 export const timeLabel = (value: string) => clockLabel.format(new Date(value))
 export const endOfSlot = (value: string) => new Date(Date.parse(value) + 60 * 60 * 1000).toISOString()
 
+/** Service fee kept per accepted teammate, in kuruş. */
+export const listingServiceFee = 500
+/** Highest per-person price for a listing: teammates may cover the court fee and the service fee, not more. */
+export const maxListingPrice = (reservationPrice: number, capacity: number) =>
+  Math.min(10000000, Math.floor((reservationPrice + listingServiceFee * capacity) / capacity))
+
 export function parseMoney(input: string) {
   if (!/^\d{1,6}([.,]\d{1,2})?$/.test(input.trim())) return null
   return Math.round(Number(input.trim().replace(',', '.')) * 100)
@@ -59,11 +74,13 @@ export const messages: Record<string, string> = {
   ALREADY_EXISTS: 'Bu kayıt zaten var.',
   LISTING_FULL: 'İlan kontenjanı doldu.',
   REQUEST_REUSED: 'İşlem kimliği başka bir istek için kullanıldı.',
+  BOOKING_LIMIT: 'Bu tesiste aynı anda tutabileceğin rezervasyon sınırına ulaştın.',
+  LISTING_PRICE_LIMIT: 'Kişi başı tutar, saha ücretini oyunculara bölüştürecek tutarı aşamaz.',
 }
 
 export const applicationLabels = {
   pending: 'Onay bekliyor', accepted: 'Kabul edildi', rejected: 'Reddedildi',
-  refunded: 'İade edildi', expired: 'Süresi doldu', settled: 'Tamamlandı',
+  refunded: 'İade edildi', expired: 'Süresi doldu', settled: 'Tamamlandı', withdrawn: 'Geri çekildi',
 }
 
 export const movementLabels: Record<string, string> = {

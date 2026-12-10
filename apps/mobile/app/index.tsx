@@ -3,7 +3,7 @@ import Feather from '@expo/vector-icons/Feather'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Link, router, useLocalSearchParams } from 'expo-router'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ComponentProps, type ComponentRef } from 'react'
-import { dateTime, endOfSlot, timeLabel, money, type Facility, type Listing, type Reservation, type Slot, type StudentDetails } from '@zemin/pilot'
+import { dateTime, endOfSlot, listingServiceFee, timeLabel, money, type Application, type Facility, type Listing, type Reservation, type Slot, type StudentDetails } from '@zemin/pilot'
 import { usePilot } from '@zemin/pilot/react'
 import { BookingDock, FacilityBooking, useBookingSelection } from '../components/facility-booking'
 import { nearestAvailableSlots, ReservationAlternatives, type AlternativeStatus } from '../components/reservation-alternatives'
@@ -46,7 +46,6 @@ const tabIcons = {
   Fırsatlar: 'tag',
   'Kampüs Ağı': 'users',
 } satisfies Record<Tab, ComponentProps<typeof Feather>['name']>
-const tabLabels: Partial<Record<Tab, string>> = { 'Kampüs Ağı': 'Ağ', Rezervasyonlar: 'Rezervasyon' }
 
 export default function StudentApp() {
   const { width } = useWindowDimensions()
@@ -322,6 +321,30 @@ export default function StudentApp() {
       actionLabel: 'Başvuruyu gönder',
       details: [{ label: 'Test bakiyesinde bloke edilecek', value: money(listing.price) }],
       run: () => act('apply', { id: listing.id }),
+    })
+  }
+
+  function reviewWithdrawal(application: Application, listing: Listing) {
+    setConfirmation({
+      title: listing.facility_name,
+      label: `${dateTime(listing.starts_at)} – ${timeLabel(endOfSlot(listing.starts_at))}`,
+      actionLabel: 'Başvuruyu geri çek',
+      details: [{ label: 'Test bakiyene iade edilecek', value: money(application.price) }],
+      run: () => act('withdraw', { id: application.id }),
+    })
+  }
+
+  function reviewDecision(id: string, accepted: boolean) {
+    const entry = data?.applications.find(item => item.id === id)
+    if (!entry) return
+    setConfirmation({
+      title: entry.student_name,
+      label: accepted ? 'Başvuruyu kabul et' : 'Başvuruyu reddet',
+      actionLabel: accepted ? 'Kabul et' : 'Reddet',
+      details: [accepted
+        ? { label: 'Maç başlayınca sana aktarılacak (hizmet bedeli düşülür)', value: money(entry.price - listingServiceFee) }
+        : { label: 'Oyuncuya iade edilecek', value: money(entry.price) }],
+      run: () => act('decide', { id, accepted }),
     })
   }
 
@@ -631,7 +654,7 @@ export default function StudentApp() {
                 upcoming={upcoming} now={now} balance={data.balance} busy={busy || !!confirmation}
                 section={networkSection} setSection={setNetworkSection} composer={composer} setComposer={setComposer} openFacilities={() => { setComposer(null); openBooking() }}
                 apply={reviewApplication} openMap={openListingMap}
-                decide={(id, accepted) => act('decide', { id, accepted })}
+                decide={reviewDecision} withdraw={reviewWithdrawal}
                 publish={payload => act('create_listing', payload)} />}
 
             </>}
@@ -704,7 +727,6 @@ export default function StudentApp() {
               <Feather name={tabIcons[label]} color={active ? color.forest : color.muted} size={23} />
               {unread > 0 && <View style={styles.tabBadge}><Text style={styles.tabBadgeText}>{unread > 99 ? '99+' : unread}</Text></View>}
             </View>
-            <Text numberOfLines={1} aria-hidden style={[styles.tabLabel, active && styles.tabLabelActive]}>{tabLabels[label] ?? label}</Text>
           </Pressable>
         })}
       </View>
@@ -764,8 +786,6 @@ const styles = StyleSheet.create({
   error: { color: color.danger, backgroundColor: color.dangerTint, padding: 10, borderRadius: 8 },
   nav: { width: '100%', maxWidth: 680, alignSelf: 'center', backgroundColor: color.paper, borderTopWidth: 1, borderColor: color.line, flexDirection: 'row', padding: 4, gap: 2 },
   tab: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 52 },
-  tabLabel: { flexShrink: 1, maxWidth: '100%', paddingHorizontal: 1, color: color.muted, fontSize: 11, fontWeight: '700' },
-  tabLabelActive: { color: color.forest },
   tabIcon: { alignItems: 'center', justifyContent: 'center', width: 44, minHeight: 36, borderRadius: 9 },
   tabBadge: { position: 'absolute', left: 30, top: 0, borderRadius: 9, backgroundColor: color.forest, minWidth: 17, minHeight: 17, paddingHorizontal: 3, alignItems: 'center', justifyContent: 'center' },
   tabBadgeText: { color: color.surface, fontSize: 10, fontWeight: '800' },
