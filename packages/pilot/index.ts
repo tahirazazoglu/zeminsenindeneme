@@ -75,7 +75,7 @@ export const messages: Record<string, string> = {
   LISTING_FULL: 'İlan kontenjanı doldu.',
   REQUEST_REUSED: 'İşlem kimliği başka bir istek için kullanıldı.',
   BOOKING_LIMIT: 'Bu tesiste aynı anda tutabileceğin rezervasyon sınırına ulaştın.',
-  LISTING_PRICE_LIMIT: 'Kişi başı tutar, saha ücretini oyunculara bölüştürecek tutarı aşamaz.',
+  LISTING_PRICE_LIMIT: 'Kişi başı tutar, saha ücretinin oyunculara düşen payını ve 5 TL hizmet bedelini aşamaz.',
   LOAD_FAILED: 'Veriler yüklenemedi. Yeniden deneyin.',
   RATE_LIMITED: 'Çok sık deneme yapıldı. Biraz bekleyip tekrar deneyin.',
   CONNECTION_FAILED: 'Bağlantı kurulamadı. Yeniden deneyin.',

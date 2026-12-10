@@ -149,7 +149,7 @@ const styles = StyleSheet.create({
   linkText: { color: color.action, fontSize: 14, fontWeight: '800' },
   field: { gap: 6 },
   label: { color: color.ink, fontSize: 14, fontWeight: '700' },
-  input: { minHeight: 51, backgroundColor: color.surface, color: color.ink, borderColor: '#a3b5a6', borderWidth: 1, borderRadius: 9, paddingHorizontal: 12, paddingVertical: 8, fontSize: 16 },
+  input: { minHeight: 51, backgroundColor: color.surface, color: color.ink, borderColor: color.field, borderWidth: 1, borderRadius: 9, paddingHorizontal: 12, paddingVertical: 8, fontSize: 16 },
   code: { fontSize: 23, letterSpacing: 5, fontVariant: ['tabular-nums'] },
   error: { color: color.danger, backgroundColor: color.dangerTint, padding: 10, borderRadius: 8, fontSize: 14 },
   primary: { backgroundColor: color.forest, borderRadius: 9, minHeight: 51, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 10 },

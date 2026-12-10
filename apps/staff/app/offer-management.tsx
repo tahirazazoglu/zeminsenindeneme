@@ -75,7 +75,7 @@ export function OfferManagement({ client }: { client: SupabaseClient }) {
       if (operation === 'business') setBusinessId(id as string)
       if (operation === 'campaign') setCampaignId(id as string)
       if (operation === 'placement') setPlacementVersion(version => version + 1)
-      setNotice(operation === 'cancel_placement' ? 'Sponsorlu görünürlük durduruldu.' : 'Kayıt kaydedildi.')
+      setNotice(operation === 'cancel_placement' ? 'Sponsorlu görünürlük durduruldu.' : 'Değişiklikler kaydedildi.')
     } catch {
       setError('Bağlantı kurulamadı. Yeniden deneyin.')
     } finally {

@@ -239,7 +239,7 @@ try {
   await mapped.close()
 
   await facilities.click()
-  await page.getByRole('button', { name: 'Tüm rezervasyon tesislerini gör', exact: true }).click()
+  await page.getByRole('button', { name: 'Rezervasyon yapılabilen tüm tesisleri gör', exact: true }).click()
   await page.getByRole('radio', { name: 'QA Tenis Kortu', exact: true }).click()
   const hour = duration.format(tennis.startsAt)
   const following = page.getByRole('button', { name: new RegExp('^' + hour + '.*Boşalınca haber ver$') })
@@ -327,7 +327,7 @@ try {
   await page.setViewportSize({ width: 390, height: 844 })
   await facilities.click()
   const vadiTennis = page.getByRole('radio', { name: 'Vadi Tenis Kortları', exact: true })
-  if (!await vadiTennis.count()) await page.getByRole('button', { name: 'Tüm rezervasyon tesislerini gör', exact: true }).click()
+  if (!await vadiTennis.count()) await page.getByRole('button', { name: 'Rezervasyon yapılabilen tüm tesisleri gör', exact: true }).click()
   const map = nav.getByRole('tab', { name: 'Harita', exact: true })
   await vadiTennis.click()
   await page.getByRole('button', { name: 'Konumu gör', exact: true }).click()

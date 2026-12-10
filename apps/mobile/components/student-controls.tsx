@@ -122,7 +122,7 @@ const styles = StyleSheet.create({
   emptyTitle: { color: color.ink, fontFamily: displayFont, fontSize: 24 },
   field: { gap: 4 },
   multiline: { minHeight: 94, textAlignVertical: 'top' },
-  input: { borderWidth: 1, borderColor: '#a3b5a6', borderRadius: 9, padding: 10, color: color.ink, minHeight: 48, fontSize: 16 },
+  input: { borderWidth: 1, borderColor: color.field, borderRadius: 9, padding: 10, color: color.ink, minHeight: 48, fontSize: 16 },
   button: { backgroundColor: color.action, paddingHorizontal: 13, paddingVertical: 10, borderRadius: 9, minHeight: 48, justifyContent: 'center', alignSelf: 'flex-start' },
   buttonText: { color: color.surface, fontSize: 13, fontWeight: '700' },
   iconButton: { width: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 8 },

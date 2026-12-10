@@ -5,6 +5,8 @@ export const color = {
   ink: '#142a21',
   body: '#35483c',
   muted: '#455a4d',
+  /** Form field borders: at least 3:1 against paper and surface. */
+  field: '#788b7c',
   forest: '#102c21',
   action: '#1d5039',
   accent: '#e3ef96',

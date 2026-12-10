@@ -14,6 +14,7 @@ import { useTeamInbox } from '../components/use-team-inbox'
 import { CampusNetwork, type NetworkSection } from '../components/campus-network'
 import { cancellationDeadline, Reservations } from '../components/reservations'
 import { Wallet } from '../components/wallet'
+import { NextMatch } from '../components/next-match'
 import { Offers } from '../components/offers'
 import { listenForOfferReminder } from '../components/offer-reminders'
 import { useSavedOffers } from '../components/use-saved-offers'
@@ -550,6 +551,9 @@ export default function StudentApp() {
             onOpenFacilityListings={id => openNetwork('Keşfet', id)}
             onOpenBooking={openBooking}
             account={profileButton || undefined}
+            notice={studentReady && upcoming[0] && !mapFromListing ? <NextMatch reservation={upcoming[0]} now={now}
+              mapKey={data?.facilities.find(item => item.id === upcoming[0].facility)?.campus_map_key}
+              openMap={openFacilityMap} openDetails={() => setTab('Rezervasyonlar')} /> : undefined}
             onSignIn={client && member === null ? () => setSignInTarget('Harita') : undefined}
             signInLabel={demoMode ? 'Demoyu aç' : undefined}
           />

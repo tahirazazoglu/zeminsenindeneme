@@ -241,7 +241,7 @@ function OfferLocation({ place, openMap }: { place: Pick<CampusPartner, 'address
 
 const styles = StyleSheet.create({
   stack: { gap: 12 },
-  search: { flexDirection: 'row', alignItems: 'center', gap: 9, paddingLeft: 12, borderWidth: 1, borderColor: '#a4b1a2', backgroundColor: color.surface, borderRadius: 10 },
+  search: { flexDirection: 'row', alignItems: 'center', gap: 9, paddingLeft: 12, borderWidth: 1, borderColor: color.field, backgroundColor: color.surface, borderRadius: 10 },
   searchInput: { flex: 1, minWidth: 0, minHeight: 48, paddingVertical: 10, paddingRight: 8, color: color.ink, fontSize: 16 },
   clear: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   filters: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },

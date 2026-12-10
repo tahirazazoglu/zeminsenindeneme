@@ -78,9 +78,11 @@ type CampusExplorerProps = {
   onSignIn?: () => void
   signInLabel?: string
   account?: React.ReactNode
+  /** Shown under the map shortcuts while no panel is open. */
+  notice?: React.ReactNode
 }
 
-export default function CampusExplorer({ active = true, facilityId, bookingLinks, nextAvailable, focusRequest, offers = noOffers, partners = noPartners, onOpenOffer, onOpenListings, onReturnToListing, onOpenFacilityListings, onOpenBooking, onSignIn, signInLabel = 'Giriş yap', account, teamUnread }: CampusExplorerProps) {
+export default function CampusExplorer({ active = true, facilityId, bookingLinks, nextAvailable, focusRequest, offers = noOffers, partners = noPartners, onOpenOffer, onOpenListings, onReturnToListing, onOpenFacilityListings, onOpenBooking, onSignIn, signInLabel = 'Giriş yap', account, notice, teamUnread }: CampusExplorerProps) {
   const linkedFacility = campusFacilities.find(place => place.id === facilityId) ?? null
   const { fontScale } = useWindowDimensions()
   const gridFilters = fontScale < 1.55
@@ -303,7 +305,7 @@ export default function CampusExplorer({ active = true, facilityId, bookingLinks
       if (locationRequest.current !== request) return
       const coords = position?.coords
       if (!coords || coords.accuracy === null || coords.accuracy > 120) {
-        setLocationError('Yeterince kesin bir konum alınamadı. Bir kampüs noktası seçebilirsin.')
+        setLocationError('Yeterince hassas bir konum alınamadı. Bir kampüs noktası seçebilirsin.')
         return
       }
       const coordinate: Coordinate = [coords.longitude, coords.latitude]
@@ -410,6 +412,7 @@ export default function CampusExplorer({ active = true, facilityId, bookingLinks
           {onOpenListings && <MapShortcut icon="users" label={teamUnread ? `Kampüs Ağı · ${teamUnread} yeni` : 'Kampüs Ağı'}
             count={teamUnread} action={onOpenListings} />}
         </View>
+        {!panel && notice}
       </View>
       {panel && <ScrollView style={styles.panel} keyboardShouldPersistTaps="handled" bounces={false}>
           {panel === 'details' && selected && <View style={styles.detail}>
@@ -671,7 +674,7 @@ const styles = StyleSheet.create({
   directory: { padding: 12, gap: 11 },
   directoryHeading: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 },
   directoryTitle: { color: color.ink, fontFamily: displayFont, fontSize: 31, flexShrink: 1 },
-  search: { minHeight: 49, alignItems: 'center', flexDirection: 'row', gap: 9, paddingLeft: 12, backgroundColor: color.surface, borderColor: '#a5b4a6', borderWidth: 1, borderRadius: 8 },
+  search: { minHeight: 49, alignItems: 'center', flexDirection: 'row', gap: 9, paddingLeft: 12, backgroundColor: color.surface, borderColor: color.field, borderWidth: 1, borderRadius: 8 },
   input: { flex: 1, color: color.ink, fontSize: 16, letterSpacing: 0, minWidth: 0, minHeight: 47, paddingRight: 7 },
   clear: { minWidth: 46, minHeight: 46, alignItems: 'center', justifyContent: 'center' },
   filters: { flexDirection: 'row', flexWrap: 'wrap', gap: 5 },

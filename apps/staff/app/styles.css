@@ -29,7 +29,7 @@ h2 { font-size: 1.16rem; margin-bottom: .1rem; letter-spacing: -.025em; }
 .login { max-width: 420px; width: 100%; }
 label { display: grid; gap: 5px; font-size: .9rem; font-weight: 650; }
 input, select, button { min-height: 44px; border-radius: 8px; font: inherit; padding: 7px 10px; }
-input, select { border: 1px solid #9eae9f; background: var(--surface); color: var(--ink); width: 100%; }
+input, select { border: 1px solid #788b7c; background: var(--surface); color: var(--ink); width: 100%; }
 button { border: 1px solid transparent; background: var(--action); color: #fff; cursor: pointer; font-weight: 700; justify-self: start; }
 button:disabled { opacity: .55; cursor: default; }
 button.secondary, .notice { background: var(--tint); color: var(--court); }
@@ -132,7 +132,7 @@ dialog { overscroll-behavior: contain; }
 .weekdays input { accent-color: #245440; width: 18px; min-height: 18px; margin: 0; }
 .refreshInfo { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .cellNote { display: block; color: var(--muted); margin-top: 3px; font-size: .82rem; overflow-wrap: anywhere; }
-dialog textarea { width: 100%; min-height: 88px; padding: 10px; font: inherit; color: inherit; border: 1px solid #9eae9f; border-radius: 8px; background: var(--surface); resize: vertical; }
+dialog textarea { width: 100%; min-height: 88px; padding: 10px; font: inherit; color: inherit; border: 1px solid #788b7c; border-radius: 8px; background: var(--surface); resize: vertical; }
 .dangerButton { background: #8b2828; }
 @media (max-width: 520px) { .calendarCounts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .healthLine { margin: 0; font-size: .85rem; }

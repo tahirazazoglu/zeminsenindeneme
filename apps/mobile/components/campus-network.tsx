@@ -252,9 +252,9 @@ export function CampusNetwork({ renderHeader, client, inbox, scrollToTop, facili
   </View>
 
   const emptyLabel = section === 'Keşfet' ? (facilityFilter ? 'Bu tesiste açık ilan yok'
-    : activeSport && activeDay ? 'Bu spor ve günde açık ilan yok'
+    : activeSport && activeDay ? 'Bu spor ve gün için açık ilan yok'
       : activeSport ? 'Bu spor dalında açık ilan yok'
-        : activeDay ? 'Bu günde açık ilan yok' : 'Açık ilan yok')
+        : activeDay ? 'Bu gün için açık ilan yok' : 'Açık ilan yok')
     : section === 'İlanlarım' ? 'Henüz ilan açmadın' : 'Henüz başvurun yok'
   const startListing = () => setComposer(eligible.length === 1 ? eligible[0] : 'picker')
   const showCreate = section !== 'Başvurularım' && (visible.length > 0 || (section === 'Keşfet' && !!facilityFilter))

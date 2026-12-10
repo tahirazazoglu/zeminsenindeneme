@@ -130,7 +130,7 @@ export function FacilityBooking({ facilities, selection, openMap, openListings, 
           })}
       </View>
       {facilities.length > 3 && <Pressable accessibilityRole="button" aria-expanded={showFacilities}
-        accessibilityLabel={showFacilities ? 'Daha az tesis göster' : 'Tüm rezervasyon tesislerini gör'}
+        accessibilityLabel={showFacilities ? 'Daha az tesis göster' : 'Rezervasyon yapılabilen tüm tesisleri gör'}
         onPress={() => setShowFacilities(!showFacilities)} style={styles.showFacilities}>
         <Text style={styles.facilityOptionText}>{showFacilities ? 'Daha az' : 'Tüm tesisler'}</Text>
         <Feather name={showFacilities ? 'chevron-up' : 'chevron-down'} size={16} color={color.action} aria-hidden />
