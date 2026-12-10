@@ -10,6 +10,8 @@ export const color = {
   forest: '#102c21',
   action: '#1d5039',
   accent: '#e3ef96',
+  /** Partner offers on the map (matches viewer.css). */
+  offerMarker: '#f5dec1',
   tint: '#e9eed7',
   booked: '#eeeee6',
   onDark: '#dbe8d7',

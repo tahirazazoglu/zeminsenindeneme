@@ -327,6 +327,10 @@ export default function CampusExplorer({ active = true, facilityId, bookingLinks
     <View style={styles.mapLayer} pointerEvents={panel ? 'none' : 'auto'} aria-hidden={!!panel}>
       <CampusMap key={mapInstance} state={mapState} onEvent={onMapEvent} interactive={active && !panel} />
       {canUseMap && !panel && <>
+        <View style={[styles.legend, liftedControls && { bottom: liftedControls.bottom + 54 }]} aria-hidden>
+          <View style={styles.legendItem}><View style={styles.legendFacility} /><Text style={styles.legendText}>Tesis</Text></View>
+          {showOffers && partners.length > 0 && <View style={styles.legendItem}><View style={styles.legendOffer} /><Text style={styles.legendText}>Fırsat</Text></View>}
+        </View>
         <View style={[styles.mapModes, liftedControls]} accessibilityRole="radiogroup" accessibilityLabel="Harita görünümü" {...radioKeys}>
           {(['3d', '2d'] as const).map(item => {
             const active = mode === item
@@ -406,10 +410,10 @@ export default function CampusExplorer({ active = true, facilityId, bookingLinks
           </Pressable>}
         </View>
         <View accessibilityRole="group" accessibilityLabel="Harita kısayolları" style={styles.shortcuts}>
-          <MapShortcut icon="list" label={`Tesisler · ${filtered.length}`} expanded={panel === 'list'}
+          <MapShortcut icon="list" label={`Tesisler · ${filtered.length}`} text="Tesisler" expanded={panel === 'list'}
             action={() => { Keyboard.dismiss(); setPanel(panel === 'list' ? null : 'list') }} />
-          {onOpenBooking && <MapShortcut icon="calendar" label="Rezervasyon yap" action={() => onOpenBooking()} />}
-          {onOpenListings && <MapShortcut icon="users" label={teamUnread ? `Kampüs Ağı · ${teamUnread} yeni` : 'Kampüs Ağı'}
+          {onOpenBooking && <MapShortcut icon="calendar" label="Rezervasyon yap" text="Rezervasyon" action={() => onOpenBooking()} />}
+          {onOpenListings && <MapShortcut icon="users" text="Kampüs Ağı" label={teamUnread ? `Kampüs Ağı · ${teamUnread} yeni` : 'Kampüs Ağı'}
             count={teamUnread} action={onOpenListings} />}
         </View>
         {!panel && notice}
@@ -601,8 +605,8 @@ function MapBookingAction({ facilityId, open, compact }: { facilityId: string; o
   return <Link href={{ pathname: '/', params: { facility: facilityId } }} dismissTo asChild>{action}</Link>
 }
 
-function MapShortcut({ label, icon, expanded, count = 0, action }: {
-  label: string; icon: Icon; expanded?: boolean; count?: number; action: () => void
+function MapShortcut({ label, text, icon, expanded, count = 0, action }: {
+  label: string; text: string; icon: Icon; expanded?: boolean; count?: number; action: () => void
 }) {
   return <Pressable accessibilityRole="button" accessibilityLabel={label} aria-expanded={expanded} onPress={action}
     style={({ pressed }) => [styles.shortcut, expanded && styles.shortcutActive, pressed && styles.pressed]}>
@@ -610,6 +614,7 @@ function MapShortcut({ label, icon, expanded, count = 0, action }: {
       <Feather name={icon} size={21} color={expanded ? color.surface : color.action} />
       {count > 0 && <Text style={styles.shortcutBadge}>{count > 99 ? '99+' : count}</Text>}
     </View>
+    <Text style={[styles.shortcutText, expanded && styles.shortcutTextActive]} numberOfLines={1} aria-hidden>{text}</Text>
   </Pressable>
 }
 
@@ -637,9 +642,11 @@ const styles = StyleSheet.create({
   signIn: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 },
   back: { width: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   shortcuts: { flexDirection: 'row', gap: 5 },
-  shortcut: { flex: 1, minWidth: 44, minHeight: 44, maxWidth: 140, alignItems: 'center', justifyContent: 'center', borderRadius: 7, backgroundColor: color.tint },
+  shortcut: { flex: 1, minWidth: 44, minHeight: 56, maxWidth: 140, alignItems: 'center', justifyContent: 'center', gap: 1, paddingVertical: 5, borderRadius: 7, backgroundColor: color.tint, userSelect: 'none' },
+  shortcutText: { color: color.action, fontSize: 13, fontWeight: '700' },
+  shortcutTextActive: { color: color.surface },
   shortcutActive: { backgroundColor: color.forest },
-  shortcutIcon: { width: 32, minHeight: 32, alignItems: 'center', justifyContent: 'center' },
+  shortcutIcon: { width: 32, minHeight: 26, alignItems: 'center', justifyContent: 'center' },
   shortcutBadge: { position: 'absolute', left: 24, top: -2, borderRadius: 9, minWidth: 16, paddingHorizontal: 3, textAlign: 'center', backgroundColor: color.forest, color: color.surface, fontSize: 10, fontWeight: '800' },
   signInText: { flexShrink: 1, color: color.action, fontWeight: '800', fontSize: 12, textAlign: 'center' },
   panel: { flexGrow: 0, flexShrink: 1, borderRadius: 13, backgroundColor: color.paper },
@@ -655,6 +662,11 @@ const styles = StyleSheet.create({
   mapSelectionName: { color: color.ink, fontSize: 15, fontWeight: '800' },
   mapSelectionNote: { color: color.action, fontSize: 12, fontWeight: '700' },
   dockClose: { minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' },
+  legend: { position: 'absolute', bottom: 97, left: 10, flexDirection: 'row', gap: 10, paddingHorizontal: 9, paddingVertical: 6, borderRadius: 8, backgroundColor: color.forest },
+  legendItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  legendFacility: { width: 10, height: 10, borderRadius: 5, backgroundColor: color.accent, borderWidth: 1.5, borderColor: color.forest, outlineWidth: 1, outlineColor: color.accent },
+  legendOffer: { width: 9, height: 9, backgroundColor: color.offerMarker, transform: [{ rotate: '45deg' }] },
+  legendText: { color: color.onDark, fontSize: 13, fontWeight: '700' },
   mapModes: { position: 'absolute', bottom: 43, left: 10, flexDirection: 'row', backgroundColor: color.forest, borderRadius: 9, padding: 2, gap: 2 },
   mode: { minWidth: 46, minHeight: 46, borderRadius: 7, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 6 },
   activeMode: { backgroundColor: color.accent },

@@ -8,7 +8,7 @@ import { reminderTime, type useOfferReminders } from './use-offer-reminders'
 import type { useSavedOffers } from './use-saved-offers'
 import { OfferCodeControl } from './offer-code'
 import { Button, Disclosure, EmptyState, IconButton, SectionTabs } from './student-controls'
-import { color, displayFont } from './theme'
+import { color } from './theme'
 
 const icons = { food: 'coffee', study: 'book-open', sports: 'activity', other: 'shopping-bag' } satisfies Record<OfferCategory, ComponentProps<typeof Feather>['name']>
 const sections = ['Kampanyalar', 'Kaydettiklerim', 'İşletmeler'] as const
@@ -245,10 +245,10 @@ const styles = StyleSheet.create({
   searchInput: { flex: 1, minWidth: 0, minHeight: 48, paddingVertical: 10, paddingRight: 8, color: color.ink, fontSize: 16 },
   clear: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   filters: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  filter: { paddingHorizontal: 11, paddingVertical: 7, borderRadius: 8, minHeight: 44, justifyContent: 'center', borderWidth: 1, borderColor: color.line },
-  active: { backgroundColor: color.tint, borderColor: color.action },
-  filterText: { color: color.muted, fontWeight: '700', fontSize: 13 },
-  activeText: { color: color.ink },
+  filter: { paddingHorizontal: 14, borderRadius: 22, minHeight: 44, justifyContent: 'center', borderWidth: 1, borderColor: color.line, userSelect: 'none' },
+  active: { backgroundColor: color.action, borderColor: color.action },
+  filterText: { color: color.ink, fontWeight: '700', fontSize: 14 },
+  activeText: { color: color.surface },
   campaignRow: { flexDirection: 'row', alignItems: 'center' },
   campaignCopy: { flex: 1, minWidth: 0 },
   bookmark: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
@@ -261,7 +261,7 @@ const styles = StyleSheet.create({
   icon: { width: 42, height: 42, borderRadius: 9, backgroundColor: color.tint, alignItems: 'center', justifyContent: 'center' },
   copy: { flex: 1, minWidth: 0, gap: 2 },
   business: { color: color.muted, fontSize: 13, fontWeight: '700' },
-  title: { color: color.ink, fontFamily: displayFont, fontSize: 25 },
+  title: { color: color.ink, fontSize: 17, fontWeight: '800', letterSpacing: -.2 },
   details: { backgroundColor: color.surface, padding: 15, gap: 10, borderTopWidth: 1, borderColor: color.line },
   detailLine: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   address: { flex: 1, minWidth: 0 },

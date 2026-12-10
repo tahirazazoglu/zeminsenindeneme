@@ -118,8 +118,11 @@ try {
   assert.equal(await shortcutButtons.evaluateAll(buttons => {
     const bounds = buttons.map(button => button.getBoundingClientRect())
     return bounds.every(box => box.top === bounds[0].top && box.width >= 44 && box.height >= 44)
-      && buttons.every(button => button.children.length === 1 && !!button.getAttribute('aria-label'))
-  }), true, 'Harita kısayolları dar ekranda tek satırda, erişilebilir ikonlar olmalı.')
+      && buttons.every(button => {
+        const label = button.lastElementChild
+        return !!button.getAttribute('aria-label') && !!label?.textContent && label.scrollWidth <= label.clientWidth
+      })
+  }), true, 'Harita kısayolları dar ekranda tek satırda, erişilebilir ve kesilmeyen etiketli olmalı.')
   const mapDirectory = mapShortcuts.getByRole('button', { name: 'Tesisler · 7', exact: true })
   await mapDirectory.click()
   await page.getByRole('heading', { name: 'Spor tesisleri', exact: true }).waitFor()

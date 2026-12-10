@@ -47,10 +47,11 @@ export function Reservations({ facilities, upcoming, history, now, busy, openFac
       </View>
     </View>)}
     {records.length === 0 && (active
-      ? <EmptyState icon="calendar" title="Yaklaşan rezervasyon yok">
-        <Button label="Tesisleri gör" onPress={openFacilities} />
+      ? <EmptyState icon="calendar" title="Yaklaşan rezervasyon yok"
+        description="Bir tesiste boş saat seçtiğinde rezervasyonun burada görünür. Saati takım ilanına da dönüştürebilirsin.">
+        <Button label="Boş saatleri gör" onPress={openFacilities} />
       </EmptyState>
-      : <EmptyState icon="clock" title="Geçmiş rezervasyon yok" />)}
+      : <EmptyState icon="clock" title="Geçmiş rezervasyon yok" description="Oynadığın ve iptal ettiğin saatler burada listelenir." />)}
     {active && records.map(item => {
       const mapKey = facilities.find(facility => facility.id === item.facility)?.campus_map_key
       const start = Date.parse(item.starts_at)

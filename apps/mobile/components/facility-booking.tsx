@@ -195,8 +195,8 @@ export function FacilityBooking({ facilities, selection, openMap, openListings, 
                 disabled={!!pendingWatch} onPress={() => toggleWatch(slot.id, !following)}
                 style={({ pressed }) => [styles.hour, fontScale > 1.25 && styles.largeHour, styles.booked, target && styles.alertTarget, pressed && styles.pressed]}>
                 <View style={styles.hourCopy}>
-                  <Text style={styles.hourStart}>{start}</Text>
-                  <Text style={styles.hourEnd}>{following ? 'Takipte' : 'Dolu'}</Text>
+                  <Text style={styles.hourStart}>{start}–{end}</Text>
+                  <Text style={styles.hourEnd}>{following ? 'Dolu · boşalınca haber verilecek' : 'Dolu'}</Text>
                 </View>
                 <Feather name={following ? 'bell-off' : 'bell'} size={17} color={color.action} aria-hidden />
               </Pressable>
@@ -209,8 +209,8 @@ export function FacilityBooking({ facilities, selection, openMap, openListings, 
               style={({ pressed }) => [styles.hour, fontScale > 1.25 && styles.largeHour, slot.booked && styles.booked,
                 own && styles.own, active && styles.hourActive, pressed && styles.pressed]}>
               <View style={styles.hourCopy}>
-                <Text style={styles.hourStart}>{start}</Text>
-                <Text style={styles.hourEnd}>{own ? 'Senin' : slot.booked ? 'Dolu' : `${end}`}</Text>
+                <Text style={styles.hourStart}>{start}–{end}</Text>
+                <Text style={[styles.hourEnd, !slot.booked && styles.hourFree]}>{own ? 'Senin' : slot.booked ? 'Dolu' : 'Boş'}</Text>
               </View>
               {own ? <Feather name="check" size={18} color={color.action} accessible={false} />
                 : active && <Feather name="check" size={18} color={color.ink} accessible={false} />}
@@ -291,7 +291,8 @@ const styles = StyleSheet.create({
   largeHour: { flexBasis: '100%' },
   hourCopy: { flexShrink: 1 },
   hourStart: { color: color.ink, fontSize: 17, fontWeight: '800', fontVariant: ['tabular-nums'] },
-  hourEnd: { color: color.muted, fontSize: 12, fontVariant: ['tabular-nums'] },
+  hourEnd: { color: color.muted, fontSize: 13, fontVariant: ['tabular-nums'] },
+  hourFree: { color: color.action, fontWeight: '700' },
   alertTarget: { borderColor: color.action },
   hourActive: { backgroundColor: color.accent, borderColor: color.action },
   booked: { backgroundColor: color.booked },
