@@ -72,9 +72,11 @@ export function useBookingSelection(facilities: Facility[], slots: Slot[], now: 
 
 type Selection = ReturnType<typeof useBookingSelection>
 
-export function FacilityBooking({ facilities, selection, openMap, openListings, watched, pendingWatch, ownSlots, toggleWatch, alertFocusSlot, onAlertTile, openFirstAvailable }: {
+export function FacilityBooking({ facilities, selection, fixed, openMap, openListings, watched, pendingWatch, ownSlots, toggleWatch, alertFocusSlot, onAlertTile, openFirstAvailable }: {
   facilities: Facility[]
   selection: Selection
+  // Opened from one facility: its name is already the sheet's title, so skip the facility picker.
+  fixed?: boolean
   openMap: (facilityId: string) => void
   openListings: (facility: Facility) => void
   watched: Set<string>
@@ -108,7 +110,7 @@ export function FacilityBooking({ facilities, selection, openMap, openListings, 
   const visibleSlots = onlyAvailable && canFilter ? daySlots.filter(slot => !slot.booked) : daySlots
 
   return <View style={styles.layout}>
-    {facilities.length > 1 && <View style={styles.facilityPicker}>
+    {!fixed && facilities.length > 1 && <View style={styles.facilityPicker}>
       <View accessibilityRole="radiogroup" accessibilityLabel="Rezervasyon tesisi">
         {pickerFacilities.map(item => {
             const active = facility.id === item.id
@@ -137,7 +139,7 @@ export function FacilityBooking({ facilities, selection, openMap, openListings, 
       </Pressable>}
     </View>}
 
-    {facilities.length === 1 && <View style={styles.singleFacility}>
+    {!fixed && facilities.length === 1 && <View style={styles.singleFacility}>
       <Text accessibilityRole="header" style={styles.facilityName}>{facility.name}</Text>
       <Text style={styles.optionPrice}>{money(facility.price)} / saat</Text>
     </View>}

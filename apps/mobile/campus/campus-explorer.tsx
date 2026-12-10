@@ -412,7 +412,7 @@ export default function CampusExplorer({ active = true, facilityId, bookingLinks
         <View accessibilityRole="group" accessibilityLabel="Harita kısayolları" style={styles.shortcuts}>
           <MapShortcut icon="list" label={`Tesisler · ${filtered.length}`} text="Tesisler" expanded={panel === 'list'}
             action={() => { Keyboard.dismiss(); setPanel(panel === 'list' ? null : 'list') }} />
-          {onOpenBooking && <MapShortcut icon="calendar" label="Rezervasyon yap" text="Rezervasyon" action={() => onOpenBooking()} />}
+          {onOpenBooking && <MapShortcut icon="calendar" label="Boş saat bul" text="Saat ayırt" action={() => onOpenBooking()} />}
           {onOpenListings && <MapShortcut icon="users" text="Kampüs Ağı" label={teamUnread ? `Kampüs Ağı · ${teamUnread} yeni` : 'Kampüs Ağı'}
             count={teamUnread} action={onOpenListings} />}
         </View>
@@ -519,17 +519,24 @@ export default function CampusExplorer({ active = true, facilityId, bookingLinks
               </View>}
               {filtered.map(place => {
                 const active = place.id === selected?.id
-                return <Pressable key={place.id} accessibilityRole="button" aria-expanded={active}
-                  onPress={() => chooseFromList(place)}
-                  style={({ pressed }) => [styles.facility, active && styles.facilityActive, pressed && styles.pressed]}>
-                  <View style={styles.facilityIcon}>
-                    <Feather name={sports[place.category].icon} size={19} color={color.action} aria-hidden />
-                  </View>
-                  <View style={styles.facilityText}>
-                    <Text style={styles.facilityName}>{place.name}</Text>
-                  </View>
-                  <Feather name={active ? 'check' : 'arrow-up-right'} size={18} color={color.action} aria-hidden />
-                </Pressable>
+                const bookable = onOpenBooking && bookingLinks?.find(link => link.map_key === place.id)?.facility_id
+                return <View key={place.id} style={[styles.facility, active && styles.facilityActive]}>
+                  <Pressable accessibilityRole="button" aria-expanded={active} accessibilityLabel={place.name + ', haritada göster'}
+                    onPress={() => chooseFromList(place)} style={({ pressed }) => [styles.facilityMain, pressed && styles.pressed]}>
+                    <View style={styles.facilityIcon}>
+                      <Feather name={sports[place.category].icon} size={19} color={color.action} aria-hidden />
+                    </View>
+                    <View style={styles.facilityText}>
+                      <Text style={styles.facilityName}>{place.name}</Text>
+                      <Text style={styles.facilityMeta}>{sports[place.category].title}{bookable ? '' : ' · Rezervasyon yok'}</Text>
+                    </View>
+                  </Pressable>
+                  {bookable && <Pressable accessibilityRole="button" accessibilityLabel={place.name + ', boş saatler'}
+                    onPress={() => { Keyboard.dismiss(); onOpenBooking(bookable) }}
+                    style={({ pressed }) => [styles.facilityHours, pressed && styles.pressed]}>
+                    <Text style={styles.facilityHoursText}>Saatler</Text>
+                  </Pressable>}
+                </View>
               })}
             </View>
             <Link href={facilityGuide} target="_blank" rel="noopener noreferrer" asChild>
@@ -696,7 +703,11 @@ const styles = StyleSheet.create({
   filterText: { fontSize: 13, color: color.action, fontWeight: '700' },
   filterActiveText: { color: color.surface },
   facilityList: { borderTopWidth: 1, borderColor: color.line },
-  facility: { minHeight: 66, flexDirection: 'row', alignItems: 'center', gap: 11, paddingVertical: 9, paddingHorizontal: 7, borderBottomWidth: 1, borderColor: color.line },
+  facility: { minHeight: 66, flexDirection: 'row', alignItems: 'center', gap: 8, paddingRight: 4, borderBottomWidth: 1, borderColor: color.line },
+  facilityMain: { flex: 1, minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 11, paddingVertical: 9, paddingHorizontal: 7 },
+  facilityMeta: { color: color.muted, fontSize: 13 },
+  facilityHours: { minHeight: 44, minWidth: 76, borderRadius: 22, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: color.action },
+  facilityHoursText: { color: color.surface, fontSize: 14, fontWeight: '800' },
   facilityActive: { backgroundColor: color.tint },
   facilityIcon: { width: 35, height: 35, alignItems: 'center', justifyContent: 'center', backgroundColor: color.tint, borderRadius: 8 },
   facilityText: { flex: 1, gap: 2 },

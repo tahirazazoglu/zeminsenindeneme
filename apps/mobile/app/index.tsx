@@ -3,7 +3,7 @@ import Feather from '@expo/vector-icons/Feather'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { router, useLocalSearchParams } from 'expo-router'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ComponentRef } from 'react'
-import { studentMessages, type Reservation } from '@zemin/pilot'
+import { money, studentMessages, type Reservation } from '@zemin/pilot'
 import { usePilot } from '@zemin/pilot/react'
 import { BookingDock, FacilityBooking, useBookingSelection } from '../components/facility-booking'
 import { SlotAlertPanel } from '../components/slot-alert-panel'
@@ -11,7 +11,7 @@ import { useSlotAlerts } from '../components/use-slot-alerts'
 import { changeSlotPush, slotPushAvailable } from '../components/slot-push'
 import { useTeamInbox } from '../components/use-team-inbox'
 import { CampusNetwork, type NetworkSection } from '../components/campus-network'
-import { Reservations } from '../components/reservations'
+import { BookedNotice, Reservations } from '../components/reservations'
 import { Wallet } from '../components/wallet'
 import { NextMatch } from '../components/next-match'
 import { Offers } from '../components/offers'
@@ -23,7 +23,7 @@ import { RefreshableScroll } from '../components/refreshable-scroll'
 import { ProfileEntry, StudentProfile } from '../components/student-profile'
 import { StudentSignIn } from '../components/student-sign-in'
 import { useTabKeyboard } from '../components/tab-keyboard'
-import { Button, Card, IconButton, SectionTabs } from '../components/student-controls'
+import { Button, Card } from '../components/student-controls'
 import { ConfirmationDialog, UnsavedProfileDialog } from '../components/student-dialogs'
 import { StudentTabBar, type StudentTab } from '../components/student-tab-bar'
 import { useAccountOverlay } from '../components/use-account-overlay'
@@ -34,13 +34,9 @@ import { usePushedSlotAlert } from '../components/use-pushed-slot-alert'
 import { useOfferScroll } from '../components/use-offer-scroll'
 import { client, createStudentRequestId, demoMode } from '../components/mobile-supabase'
 import { demoCode, demoEmail } from '../components/demo-client'
-import type { Sport } from '../campus/campus-routes'
 import { useCampusBookingLinks } from '../campus/campus-links'
 import { color, displayFont } from '../components/theme'
 
-const facilityViews = ['Rezervasyon', 'Kampüs rehberi'] as const
-type FacilityView = typeof facilityViews[number]
-const CampusFacilityDirectory = lazy(() => import('../components/campus-facility-directory'))
 const CampusExplorer = lazy(() => import('../campus/campus-explorer'))
 
 export default function StudentApp() {
@@ -49,12 +45,15 @@ export default function StudentApp() {
   const requestedListing = Array.isArray(ilan) ? ilan[0] : ilan
   const { member, email, data, error, busy, authenticate, refresh, act, signOut, dismissError } = usePilot(client, createStudentRequestId, studentMessages)
   const [tab, setTab] = useState<StudentTab>('Harita')
-  // The hour just booked, so Rezervasyonlar can offer the next steps for it once.
+  // Booking happens in a sheet over the map, so the student never leaves the place they started from.
+  // 'facility': opened from one facility; 'any': opened without one and shows the facility picker.
+  const [bookingSheet, setBookingSheet] = useState<'facility' | 'any' | null>(null)
+  // The hour just booked in the sheet, so it can offer the next steps right there.
   const [justBooked, setJustBooked] = useState<string>()
+  const sheetScroll = useRef<ComponentRef<typeof ScrollView>>(null)
   // Kampüs Ağı's "İlan aç" sits above the tab bar, within thumb reach, instead of in the top corner.
   const [networkCreate, setNetworkCreate] = useState<() => void>()
   const reportNetworkCreate = useCallback((create: (() => void) | undefined) => setNetworkCreate(() => create), [])
-  useEffect(() => { if (tab !== 'Rezervasyonlar') setJustBooked(undefined) }, [tab])
   const [listingMapOpen, setListingMapOpen] = useState(false)
   const mapFromListing = listingMapOpen && tab === 'Harita'
   const contentTab = mapFromListing ? 'Kampüs Ağı' : tab
@@ -64,9 +63,6 @@ export default function StudentApp() {
     if (requestedListing) router.setParams({ ilan: undefined })
   }, [requestedListing])
   const navigationKeys = useTabKeyboard(tab)
-  const [facilitySport, setFacilitySport] = useState<Sport>()
-  const [facilityView, setFacilityView] = useState<FacilityView>()
-  const activeFacilityView = facilityView ?? (member ? 'Rezervasyon' : 'Kampüs rehberi')
   const slotAlerts = useSlotAlerts(client, data?.profile.role === 'student' ? member ?? null : null)
   const [alertFocus, setAlertFocus] = useState<{ id: string }>()
   const [bookingNotice, setBookingNotice] = useState('')
@@ -95,7 +91,6 @@ export default function StudentApp() {
   const refreshOffers = useCallback(() => Promise.all([offerFeed.reload(), savedOffers.reload()]), [offerFeed.reload, savedOffers.reload])
   const refreshStudentPage = useCallback(() => Promise.all([
     refresh(),
-    tab === 'Tesisler' ? slotAlerts.refresh() : undefined,
     tab === 'Kampüs Ağı' ? teamInbox.refresh() : undefined,
   ]), [refresh, tab, slotAlerts.refresh, teamInbox.refresh])
   const now = Date.now()
@@ -107,7 +102,10 @@ export default function StudentApp() {
   } = useBookingFlow({
     act, refresh, data, refreshSlotAlerts: slotAlerts.refresh,
     clearSlot: booking.clearSlot, selectExactSlot: booking.selectExactSlot,
-    focusSlot: id => setAlertFocus(id ? { id } : undefined), onReserved: slot => { setJustBooked(`${slot.facility}|${slot.starts_at}`); setTab('Rezervasyonlar') },
+    focusSlot: id => setAlertFocus(id ? { id } : undefined), onReserved: slot => {
+      setJustBooked(`${slot.facility}|${slot.starts_at}`)
+      requestAnimationFrame(() => sheetScroll.current?.scrollTo({ y: 0, animated: false }))
+    },
   })
   const bookingRequest = useRef<string | null>(null)
   const [bookingUnavailable, setBookingUnavailable] = useState(false)
@@ -133,8 +131,9 @@ export default function StudentApp() {
         booking.selectFacility(requestedFacility)
         setBookingUnavailable(false)
       } else setBookingUnavailable(true)
-      setFacilityView('Rezervasyon')
-      setTab('Tesisler')
+      setJustBooked(undefined)
+      setBookingSheet('facility')
+      setTab('Harita')
       router.setParams({ facility: undefined })
     }
   }, [requestedFacility, requestedListing, data, booking.selectFacility])
@@ -148,10 +147,11 @@ export default function StudentApp() {
       setConfirmation(null)
       setComposer(null)
       setNetworkSection('Keşfet')
-      setTab(current => current === 'Fırsatlar' || current === 'Tesisler' ? current : 'Harita')
+      setTab(current => current === 'Fırsatlar' ? current : 'Harita')
       setMapFocus(undefined)
       setBookingUnavailable(false)
-      setFacilityView(undefined)
+      setBookingSheet(null)
+      setJustBooked(undefined)
       setBookingNotice('')
       setAlertFocus(undefined)
       resetBooking()
@@ -160,10 +160,7 @@ export default function StudentApp() {
 
   useEffect(() => {
     if (!member || !signInTarget) return
-    if (!requestedFacility && !requestedListing) {
-      if (signInTarget === 'Tesisler') setFacilityView('Rezervasyon')
-      setTab(signInTarget)
-    }
+    if (!requestedFacility && !requestedListing) setTab(signInTarget)
     setSignInTarget(null)
   }, [member, signInTarget, requestedFacility, requestedListing])
 
@@ -193,6 +190,10 @@ export default function StudentApp() {
         if (!busy) setConfirmation(null)
         return true
       }
+      if (tab === 'Harita' && bookingSheet) {
+        closeBooking()
+        return true
+      }
       if (tab === 'Kampüs Ağı' && composer) {
         setComposer(null)
         return true
@@ -208,7 +209,7 @@ export default function StudentApp() {
       return false
     })
     return () => subscription.remove()
-  }, [accountOpen, confirmation, busy, tab, composer, networkSection])
+  }, [accountOpen, confirmation, busy, tab, composer, networkSection, bookingSheet])
 
   function trackOffer(id: string, event: 'view' | 'map') {
     if (!client || !member) return
@@ -223,8 +224,8 @@ export default function StudentApp() {
   const showAlertTile = useCallback((tile: ComponentRef<typeof Pressable> | null) => {
     if (!tile || !alertFocus) return
     requestAnimationFrame(() => {
-      const inner = scroll.current?.getInnerViewRef()
-      if (inner) tile.measureLayout(inner, (_x, top) => scroll.current?.scrollTo({ y: Math.max(0, top - 20), animated: false }))
+      const inner = sheetScroll.current?.getInnerViewRef()
+      if (inner) tile.measureLayout(inner, (_x, top) => sheetScroll.current?.scrollTo({ y: Math.max(0, top - 20), animated: false }))
     })
   }, [alertFocus])
 
@@ -239,8 +240,9 @@ export default function StudentApp() {
       closeProfile()
       closeWallet()
       closeSharedListing()
-      setFacilityView('Rezervasyon')
-      setTab('Tesisler')
+      setJustBooked(undefined)
+      setBookingSheet('any')
+      setTab('Harita')
       setBookingUnavailable(false)
       setAlertFocus(selected ? { id: selected.id } : undefined)
       if (selected) booking.selectExactSlot(selected)
@@ -272,7 +274,7 @@ export default function StudentApp() {
   }
 
   function openStudentPage(page: StudentTab) {
-    if (client && !member && page !== 'Harita' && page !== 'Fırsatlar' && page !== 'Tesisler') {
+    if (client && !member && page !== 'Harita' && page !== 'Fırsatlar') {
       setSignInTarget(page)
       return
     }
@@ -326,35 +328,47 @@ export default function StudentApp() {
     setTab('Harita')
   }
 
-  function changeFacilityView(view: FacilityView) {
-    if (view === 'Rezervasyon' && client && !member) {
-      setSignInTarget('Tesisler')
+  // Opens hour booking over the map. With a facility the deep-link effect above selects it once data is
+  // loaded (and asks a signed-out student to sign in first); without one the sheet starts at the picker.
+  function openBooking(facilityId?: string) {
+    setConfirmation(null)
+    setBookingNotice('')
+    setAlertFocus(undefined)
+    if (facilityId) {
+      router.setParams({ facility: facilityId, ilan: undefined })
       return
     }
-    setFacilityView(view)
-    if (view === 'Rezervasyon') setBookingUnavailable(false)
-    setConfirmation(null)
-    setTab('Tesisler')
-    scroll.current?.scrollTo({ y: 0, animated: false })
+    closeSharedListing()
+    setJustBooked(undefined)
+    setBookingUnavailable(false)
+    setBookingSheet('any')
+    setTab('Harita')
+    if (client && !member) setSignInTarget('Harita')
   }
 
-  function openBooking(facilityId?: string) {
-    if (facilityId) router.setParams({ facility: facilityId, ilan: undefined })
-    else {
-      closeSharedListing()
-      changeFacilityView('Rezervasyon')
-    }
+  function closeBooking() {
+    setBookingSheet(null)
+    setJustBooked(undefined)
+    setBookingNotice('')
+    setAlertFocus(undefined)
+    booking.clearSlot()
   }
+
+  // Escape closes the sheet on the web, as the hardware back button does on Android.
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !bookingSheet || tab !== 'Harita' || confirmation) return
+    const escape = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape') { event.preventDefault(); closeBooking() }
+    }
+    window.addEventListener('keydown', escape)
+    return () => window.removeEventListener('keydown', escape)
+  })
 
   function selectTab(label: StudentTab) {
     guardProfileExit(() => {
       closeWallet()
       closeProfile()
-      if (label === 'Tesisler') {
-        setBookingNotice('')
-        setAlertFocus(undefined)
-        if (member && slotAlerts.unread) setFacilityView('Rezervasyon')
-      }
+      if (bookingSheet) closeBooking()
       if (label === 'Kampüs Ağı' && mapFromListing) returnToListing()
       else if (label === 'Kampüs Ağı' && tab !== label) openNetwork('Keşfet')
       else openStudentPage(label)
@@ -371,15 +385,17 @@ export default function StudentApp() {
   if (client && member === null && (signInTarget || requestedFacility || requestedListing)) {
     return <StudentSignIn busy={busy} error={error} authenticate={authenticate}
       onDemo={demoMode ? () => { void authenticate(demoEmail, demoCode) } : undefined}
-      returnLabel={tab === 'Tesisler' ? 'Tesislere dön' : signInTarget === 'Fırsatlar' ? 'Fırsatlara dön' : undefined} onReturnToMap={() => {
+      returnLabel={signInTarget === 'Fırsatlar' ? 'Fırsatlara dön' : undefined} onReturnToMap={() => {
       setSignInTarget(null)
+      setBookingSheet(null)
       if (requestedFacility || requestedListing) router.setParams({ facility: undefined, ilan: undefined })
-      if (tab !== 'Tesisler') setTab(signInTarget === 'Fırsatlar' ? 'Fırsatlar' : 'Harita')
+      setTab(signInTarget === 'Fırsatlar' ? 'Fırsatlar' : 'Harita')
     }} />
   }
 
   const showStudentNav = !data || data.profile.role === 'student'
-  const showingDirectory = showStudentNav && tab === 'Tesisler' && (activeFacilityView === 'Kampüs rehberi' || !member)
+  const sheetOpen = studentReady && !!bookingSheet && tab === 'Harita' && !accountOpen
+  const bookedReservation = justBooked ? upcoming.find(item => `${item.facility}|${item.starts_at}` === justBooked) : undefined
   const filteredFacility = data?.facilities.find(facility => facility.id === networkFacility)
   const profileButton = member && <ProfileEntry name={profileName} onPress={openProfile} />
 
@@ -392,7 +408,7 @@ export default function StudentApp() {
         </View>}>
           <CampusExplorer
             focusRequest={mapFocus}
-            active={tab === 'Harita' && !accountOpen}
+            active={tab === 'Harita' && !accountOpen && !sheetOpen}
             bookingLinks={campusBookingLinks}
             nextAvailable={data?.profile.role === 'student' ? booking.nextAvailable : undefined}
             offers={offerFeed.offers}
@@ -411,6 +427,50 @@ export default function StudentApp() {
             signInLabel={demoMode ? 'Demoyu aç' : undefined}
           />
         </Suspense>
+        {sheetOpen && data && <View style={styles.sheetLayer}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Saat seçimini kapat" disabled={busy}
+            onPress={closeBooking} style={styles.scrim} />
+          <View role="dialog" aria-modal aria-label={bookingSheet === 'facility' && booking.facility ? booking.facility.name : 'Saat ayırt'} style={styles.sheet}>
+            <View style={styles.sheetGrip} aria-hidden />
+            <View style={styles.sheetHeader}>
+              <View style={styles.sheetHeading}>
+                <Text accessibilityRole="header" maxFontSizeMultiplier={1.5} style={styles.sheetTitle}>
+                  {bookingSheet === 'facility' && booking.facility ? booking.facility.name : 'Saat ayırt'}
+                </Text>
+                {bookingSheet === 'facility' && booking.facility && <Text style={styles.sheetMeta}>{money(booking.facility.price)} / saat</Text>}
+              </View>
+              <Pressable accessibilityRole="button" accessibilityLabel="Kapat" disabled={busy} onPress={closeBooking}
+                style={({ pressed }) => [styles.sheetClose, pressed && styles.floatingPressed]}>
+                <Feather name="x" size={22} color={color.ink} aria-hidden />
+              </Pressable>
+            </View>
+            <RefreshableScroll ref={sheetScroll} style={styles.sheetScroll} contentContainerStyle={styles.sheetContent}
+              onRefresh={() => Promise.all([refresh(), slotAlerts.refresh()])} refreshDisabled={busy || !!confirmation}
+              keyboardShouldPersistTaps="handled">
+              {error !== '' && !confirmation && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
+              {bookedReservation && <BookedNotice booked={bookedReservation} busy={busy}
+                findPlayers={() => { closeBooking(); setNetworkFacility(undefined); setComposer(bookedReservation); setTab('Kampüs Ağı') }}
+                done={closeBooking} />}
+              {bookingUnavailable && <Text accessibilityRole="alert" style={styles.error}>Bu saha şu anda pilot rezervasyonuna açık değil.</Text>}
+              {!!bookingNotice && <Text accessibilityRole="status" style={styles.error}>{bookingNotice}</Text>}
+              {client && member && <SlotAlertPanel alerts={slotAlerts} client={client} member={member}
+                openSlot={id => void openSlotAlert(id)} />}
+              <FacilityBooking facilities={data.facilities} selection={booking} fixed={bookingSheet === 'facility' && !bookingUnavailable}
+                openMap={id => { closeBooking(); openFacilityMap(id) }}
+                openListings={facility => { closeBooking(); openNetwork('Keşfet', facility.id) }}
+                alertFocusSlot={alertFocus?.id} onAlertTile={showAlertTile}
+                openFirstAvailable={slot => { booking.selectExactSlot(slot); setAlertFocus({ id: slot.id }) }}
+                watched={new Set(slotAlerts.items.filter(item => !item.opened_at).map(item => item.slot_id))}
+                pendingWatch={slotAlerts.pending}
+                ownSlots={new Set(data.slots.filter(slot => upcoming.some(reservation =>
+                  reservation.facility === slot.facility && reservation.starts_at === slot.starts_at)).map(slot => slot.id))}
+                toggleWatch={(id, enabled) => void slotAlerts.change(id, enabled)} />
+            </RefreshableScroll>
+            {booking.selected && booking.facility && <BookingDock slot={booking.selected} balance={data.balance}
+              busy={busy || !!confirmation} openWallet={openWallet}
+              onContinue={() => { if (booking.selected && booking.facility) reviewReservation(booking.selected, booking.facility) }} />}
+          </View>
+        </View>}
       </View>}
       {showStudentNav && (offersVisited || tab === 'Fırsatlar') && <View style={[styles.shell, tab !== 'Fırsatlar' && styles.hidden]}>
         <RefreshableScroll ref={offerScroll} onRefresh={refreshOffers} role="main"
@@ -425,20 +485,7 @@ export default function StudentApp() {
             onView={id => trackOffer(id, 'view')} signIn={signInForOffer} {...offerFeed} />
         </RefreshableScroll>
       </View>}
-      {showingDirectory && <View style={styles.shell}>
-        <RefreshableScroll onRefresh={reloadBookingLinks} role="main" contentContainerStyle={styles.content}>
-          <View style={styles.toolbar}>
-            <Text accessibilityRole="header" style={styles.pageTitle}>Tesisler</Text>
-            {profileButton}
-          </View>
-          {client && <SectionTabs items={facilityViews} selected="Kampüs rehberi" onSelect={changeFacilityView} label="Tesisler görünümü" />}
-          <Suspense fallback={<ActivityIndicator accessibilityLabel="Tesis rehberi yükleniyor" color={color.action} />}>
-            <CampusFacilityDirectory links={campusBookingLinks} openMap={openFacilityMap} reserve={openBooking}
-              sport={facilitySport} selectSport={setFacilitySport} />
-          </Suspense>
-        </RefreshableScroll>
-      </View>}
-      {!showingDirectory && (!showStudentNav || (contentTab !== 'Harita' && contentTab !== 'Fırsatlar')) &&
+      {(!showStudentNav || (contentTab !== 'Harita' && contentTab !== 'Fırsatlar')) &&
         <View style={[styles.shell, mapFromListing && styles.hidden]}>
         <RefreshableScroll onRefresh={refreshStudentPage} refreshDisabled={busy || !!confirmation} role="main" ref={scroll}
           contentContainerStyle={[styles.content, showNetworkCreate && styles.contentAboveAction]} keyboardShouldPersistTaps="handled">
@@ -454,29 +501,10 @@ export default function StudentApp() {
                 <Text accessibilityRole="header" maxFontSizeMultiplier={1.65} style={styles.pageTitle}>{tab}</Text>
                 {profileButton}
               </View>}
-              {confirmation && <ConfirmationDialog confirmation={confirmation} slots={data.slots} now={now} busy={busy} error={error}
-                confirm={confirm} cancel={() => { setConfirmation(null); dismissError() }} close={() => setConfirmation(null)}
-                chooseAlternative={chooseAlternative} reloadAlternatives={reloadAlternatives} />}
 
-              {tab === 'Tesisler' && <>
-                <SectionTabs items={facilityViews} selected="Rezervasyon" onSelect={changeFacilityView} label="Tesisler görünümü" />
-                {bookingUnavailable && <Text accessibilityRole="alert" style={styles.error}>Bu saha şu anda pilot rezervasyonuna açık değil.</Text>}
-                {!!bookingNotice && <Text accessibilityRole="status" style={styles.error}>{bookingNotice}</Text>}
-                {client && member && <SlotAlertPanel alerts={slotAlerts} client={client} member={member}
-                  openSlot={id => void openSlotAlert(id)} />}
-                <FacilityBooking facilities={data.facilities} selection={booking} openMap={openFacilityMap}
-                  openListings={facility => openNetwork('Keşfet', facility.id)}
-                  alertFocusSlot={alertFocus?.id} onAlertTile={showAlertTile}
-                  openFirstAvailable={slot => { booking.selectExactSlot(slot); setAlertFocus({ id: slot.id }) }}
-                  watched={new Set(slotAlerts.items.filter(item => !item.opened_at).map(item => item.slot_id))}
-                  pendingWatch={slotAlerts.pending}
-                  ownSlots={new Set(data.slots.filter(slot => upcoming.some(reservation =>
-                    reservation.facility === slot.facility && reservation.starts_at === slot.starts_at)).map(slot => slot.id))}
-                  toggleWatch={(id, enabled) => void slotAlerts.change(id, enabled)} />
-              </>}
 
               {tab === 'Rezervasyonlar' && <Reservations facilities={data.facilities} upcoming={upcoming} history={history} now={now}
-                busy={busy || !!confirmation} justBooked={justBooked} dismissJustBooked={() => setJustBooked(undefined)} openFacilities={() => openBooking()}
+                busy={busy || !!confirmation} openFacilities={() => openBooking()}
                 openMap={openFacilityMap}
                 createListing={item => { setNetworkFacility(undefined); setComposer(item); setTab('Kampüs Ağı') }}
                 openListings={() => openNetwork('İlanlarım')} cancel={reviewCancellation} />}
@@ -507,12 +535,6 @@ export default function StudentApp() {
           <Feather name="plus" size={20} color={color.ink} aria-hidden />
           <Text style={styles.floatingActionText}>İlan aç</Text>
         </Pressable>}
-        {data?.profile.role === 'student' && tab === 'Tesisler' && booking.selected && booking.facility && (
-          <BookingDock slot={booking.selected} balance={data.balance} busy={busy || !!confirmation} openWallet={openWallet}
-            onContinue={() => {
-              if (booking.selected && booking.facility) reviewReservation(booking.selected, booking.facility)
-            }} />
-        )}
       </View>}
     </View>
     {profileOpen && member && <View style={[styles.shell, walletOpen && styles.hidden]}>
@@ -534,6 +556,9 @@ export default function StudentApp() {
         <Wallet data={data} openApplications={() => guardProfileExit(() => { closeWallet(); closeProfile(); openNetwork('Başvurularım') })} />
       </RefreshableScroll>
     </View>}
+    {confirmation && data?.profile.role === 'student' && <ConfirmationDialog confirmation={confirmation} slots={data.slots} now={now}
+      busy={busy} error={error} confirm={confirm} cancel={() => { setConfirmation(null); dismissError() }} close={() => setConfirmation(null)}
+      chooseAlternative={chooseAlternative} reloadAlternatives={reloadAlternatives} />}
     {profileExit && <UnsavedProfileDialog stay={stayOnProfile} leave={leaveProfile} />}
     {showStudentNav && <StudentTabBar selected={accountOpen ? undefined : tab} keyboard={navigationKeys}
       networkUnread={teamInbox.unread} facilityUnread={slotAlerts.unread} onSelect={selectTab} />}
@@ -566,4 +591,17 @@ const styles = StyleSheet.create({
   title: { color: color.ink, fontSize: 19, fontWeight: '700' },
   body: { color: color.body, fontSize: 15, lineHeight: 22 },
   error: { color: color.danger, backgroundColor: color.dangerTint, padding: 10, borderRadius: 8 },
+  sheetLayer: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, justifyContent: 'flex-end' },
+  scrim: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'rgba(12, 31, 22, .42)' },
+  sheet: { width: '100%', maxWidth: 680, alignSelf: 'center', maxHeight: '88%', backgroundColor: color.paper,
+    borderTopLeftRadius: 20, borderTopRightRadius: 20, overflow: 'hidden',
+    shadowColor: color.forest, shadowOpacity: .3, shadowRadius: 16, shadowOffset: { width: 0, height: -4 }, elevation: 12 },
+  sheetGrip: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, marginTop: 8, backgroundColor: color.line },
+  sheetHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 16, paddingRight: 6, paddingTop: 4, paddingBottom: 6 },
+  sheetHeading: { flex: 1, gap: 2 },
+  sheetTitle: { color: color.ink, fontFamily: displayFont, fontSize: 28, letterSpacing: -.3 },
+  sheetMeta: { color: color.muted, fontSize: 14, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  sheetClose: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
+  sheetScroll: { flexGrow: 0, flexShrink: 1 },
+  sheetContent: { paddingHorizontal: 16, paddingBottom: 20, gap: 13 },
 })

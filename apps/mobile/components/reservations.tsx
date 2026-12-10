@@ -15,14 +15,27 @@ export function cancellationDeadline(startsAt: string, minutes: number) {
   return new Date(Date.parse(startsAt) - minutes * 60000).toISOString()
 }
 
-export function Reservations({ facilities, upcoming, history, now, busy, justBooked, dismissJustBooked, openFacilities, openMap, createListing, openListings, cancel }: {
+// Shown right after booking, where the student booked: the next steps for that hour.
+export function BookedNotice({ booked, busy, findPlayers, done }: { booked: Reservation; busy: boolean; findPlayers: () => void; done: () => void }) {
+  return <View style={styles.success} role="status">
+    <Feather name="check-circle" size={20} color={color.action} aria-hidden />
+    <View style={styles.historyCopy}>
+      <Text style={styles.successTitle}>Rezervasyonun hazır: {booked.facility_name}, {dayLabel(booked.starts_at)} {timeLabel(booked.starts_at)}</Text>
+      <Text style={styles.closureBody}>Eksik oyuncun varsa oyuncu ara; katılmak isteyenleri sen seçersin, payları maç başlayınca test bakiyene geçer.</Text>
+      <View style={styles.actions}>
+        {!booked.listing_id && <Button label="Oyuncu bul" disabled={busy} onPress={findPlayers} />}
+        <Button label="Tamam" secondary onPress={done} />
+      </View>
+    </View>
+  </View>
+}
+
+export function Reservations({ facilities, upcoming, history, now, busy, openFacilities, openMap, createListing, openListings, cancel }: {
   facilities: Facility[]
   upcoming: Reservation[]
   history: Reservation[]
   now: number
   busy: boolean
-  justBooked?: string
-  dismissJustBooked: () => void
   openFacilities: () => void
   openMap: (facilityId: string) => void
   createListing: (item: Reservation) => void
@@ -40,21 +53,6 @@ export function Reservations({ facilities, upcoming, history, now, busy, justBoo
 
   return <View style={styles.stack}>
     <SectionTabs items={sections} selected={section} onSelect={setSection} label="Rezervasyon durumu" />
-    {active && (() => {
-      const booked = justBooked ? upcoming.find(item => `${item.facility}|${item.starts_at}` === justBooked) : undefined
-      if (!booked) return null
-      return <View style={styles.success} role="status">
-        <Feather name="check-circle" size={20} color={color.action} aria-hidden />
-        <View style={styles.historyCopy}>
-          <Text style={styles.successTitle}>Rezervasyonun hazır: {booked.facility_name}, {dayLabel(booked.starts_at)} {timeLabel(booked.starts_at)}</Text>
-          <Text style={styles.closureBody}>Eksik oyuncun varsa ilan aç; başvuranları sen seçersin, payları maç başlayınca test bakiyene geçer.</Text>
-          <View style={styles.actions}>
-            {!booked.listing_id && <Button label="Oyuncu bul" disabled={busy} onPress={() => { dismissJustBooked(); createListing(booked) }} />}
-            <Button label="Tamam" secondary onPress={dismissJustBooked} />
-          </View>
-        </View>
-      </View>
-    })()}
     {active && closures.map(item => <View key={item.id} style={styles.closure} role="alert">
       <Feather name="alert-triangle" size={18} color={color.danger} aria-hidden />
       <View style={styles.historyCopy}>
