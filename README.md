@@ -109,7 +109,6 @@ python3 scripts/build-campus-terrain.py /tmp/ciftlikkoy-dem
 - İlan sahibinin oyunculardan alacağı toplam tutar, hizmet bedelinden sonra saha ücretini aşamaz. Uygulama kişi başı üst sınırı ilan formunda gösterir.
 - Öğrenci, onay bekleyen başvurusunu geri çekip blokesini hemen geri alabilir. İlan dolduğunda bekleyen diğer başvuruların blokesi de hemen iade edilir.
 - Görevli paneli verileri sekme açıkken 30 saniyede bir yeniler. Bugün başlamış saatleri "Geçmiş" olarak ve rezervasyonların altında kabul edilen takım oyuncularını gösterir.
-- Görevli, maçtan 15 dakika önceden başlayıp maçtan sonraki 24 saate kadar Yoklama bölümünde rezervasyon sahibini ve kabul edilen takım oyuncularını "Geldi" veya "Gelmedi" olarak işaretler. Son 30 günde iki kez gelmeyen öğrencinin yeni rezervasyon ve başvuruları, eski kaydın üzerinden 30 gün geçene kadar duraklatılır. Mevcut rezervasyonlar ve para hareketleri etkilenmez. Görevli işareti düzeltince duraklatma hemen kalkar. Öğrenci durumu Rezervasyonlar sekmesinde görür.
 - Fırsat operatörü olan görevliler panelin üstünde operasyon durumunu görür. Zamanlanmış mutabakat durursa, başlangıcı geçmiş ilan kapanmazsa, boş saat bildirimleri gönderilemezse veya cüzdan defterinde tutarsızlık oluşursa panel uyarı gösterir.
 - Arka uç, kapalı pilotun yazma işlemlerini tek işlem kilidiyle sıralar. Böylece kontenjan, bakiye ve iptal birbiriyle yarıştığında tutarlı kalır. Pilot yükü arttığında kilit kapsamı performans ölçümlerine göre yeniden ele alınabilir.
 

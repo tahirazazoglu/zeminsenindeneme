@@ -76,8 +76,6 @@ export const messages: Record<string, string> = {
   REQUEST_REUSED: 'İşlem kimliği başka bir istek için kullanıldı.',
   BOOKING_LIMIT: 'Bu tesiste aynı anda tutabileceğin rezervasyon sınırına ulaştın.',
   LISTING_PRICE_LIMIT: 'Kişi başı tutar, saha ücretinin oyunculara düşen payını ve 5 TL hizmet bedelini aşamaz.',
-  BOOKING_SUSPENDED: 'Öğrenci son 30 günde iki maça gelmediği için yeni rezervasyon ve başvuruları geçici olarak duraklatıldı.',
-  ATTENDANCE_CLOSED: 'Yoklama maçtan 15 dakika önce açılır ve maçtan 24 saat sonra kapanır.',
   LOAD_FAILED: 'Veriler yüklenemedi. Yeniden deneyin.',
   RATE_LIMITED: 'Çok sık deneme yapıldı. Biraz bekleyip tekrar deneyin.',
   CONNECTION_FAILED: 'Bağlantı kurulamadı. Yeniden deneyin.',
@@ -100,7 +98,6 @@ export const studentMessages: Record<string, string> = {
   CODE_NOT_SENT: 'Kod gönderilemedi. Davetli e-postanı kontrol et.',
   ACTION_UNCONFIRMED: 'İşlem sonucu alınamadı. Aynı işlemi yeniden dene.',
   SIGN_OUT_FAILED: 'Oturum kapatılamadı. Yeniden dene.',
-  BOOKING_SUSPENDED: 'Son 30 günde iki maça gelmedin; yeni rezervasyon ve başvuruların geçici olarak duraklatıldı. Ayrıntı Rezervasyonlar sekmesinde.',
 }
 
 export const applicationLabels = {

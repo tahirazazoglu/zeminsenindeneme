@@ -111,27 +111,11 @@ try {
   assert.equal((await db.query('select max_active_per_student from pilot.facilities where id = $1', [facility])).rows[0].max_active_per_student, 2)
   await page.getByText(/^Son güncelleme: \d{2}:\d{2}$/).waitFor()
 
-  // Attendance: a booking in the current hour appears in Yoklama and can be marked, then corrected.
-  const { rows: [played] } = await db.query(`insert into pilot.slots(facility, starts_at)
-    values ($1, date_trunc('hour', now()) + interval '1 day 1 hour') on conflict (facility, starts_at) do update set published = true returning id`, [facility])
-  const playedBooking = await actingAs(student, 'reserve', { id: played.id, price: 40000 })
-  await db.query("update pilot.slots set starts_at = date_trunc('hour', now()) where id = $1", [played.id])
-  await page.reload()
-  const attendance = page.getByRole('region', { name: 'Yoklama' })
-  const studentName = (await db.query('select name from pilot.profiles where id = $1', [student])).rows[0].name
-  const marks = attendance.getByRole('group', { name: new RegExp(`^${studentName} · \\d{2}:\\d{2} yoklaması$`) })
-  await marks.getByRole('button', { name: 'Gelmedi', exact: true }).click()
-  await marks.getByRole('button', { name: 'Gelmedi', pressed: true }).waitFor()
-  assert.equal((await db.query('select status from pilot.attendance where reservation = $1', [playedBooking])).rows[0].status, 'no_show')
-  await marks.getByRole('button', { name: 'Geldi', exact: true }).click()
-  await marks.getByRole('button', { name: 'Geldi', pressed: true }).waitFor()
-  assert.equal((await db.query('select status from pilot.attendance where reservation = $1', [playedBooking])).rows[0].status, 'attended')
-
   await page.addScriptTag({ content: axe.source })
   const { violations } = await page.evaluate(() => window.axe.run(document, { resultTypes: ['violations'] }))
   const serious = violations.filter(item => ['serious', 'critical'].includes(item.impact))
   assert.deepEqual(serious.map(item => `${item.id}: ${item.nodes.length}`), [])
-  console.log('Görevli paneli tarayıcı testi geçti: toplu saat, doğrulama, görevli iptali ve iade, kullanım sınırı, canlı yenileme, operasyon durumu, yoklama ve erişilebilirlik.')
+  console.log('Görevli paneli tarayıcı testi geçti: toplu saat, doğrulama, görevli iptali ve iade, kullanım sınırı, canlı yenileme, operasyon durumu ve erişilebilirlik.')
 } catch (error) {
   if (process.env.STAFF_FAILURE_SCREENSHOT) await browser?.contexts()[0]?.pages()[0]?.screenshot({ path: process.env.STAFF_FAILURE_SCREENSHOT, fullPage: true })
   throw error
@@ -139,7 +123,6 @@ try {
   await browser?.close()
   await db.query(`delete from pilot.ledger where reference in (select r.id from pilot.reservations r join pilot.slots s on s.id = r.slot where s.facility = $1)`, [facility])
   await db.query('delete from pilot.slot_watches where slot in (select id from pilot.slots where facility = $1)', [facility])
-  await db.query('delete from pilot.attendance where reservation in (select r.id from pilot.reservations r join pilot.slots s on s.id = r.slot where s.facility = $1)', [facility])
   await db.query('delete from pilot.reservations where slot in (select id from pilot.slots where facility = $1)', [facility])
   await db.query('delete from pilot.slots where facility = $1', [facility])
   await db.query('delete from pilot.staff_facilities where facility = $1', [facility])

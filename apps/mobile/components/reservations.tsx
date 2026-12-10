@@ -5,7 +5,6 @@ import { dateTime, dayLabel, endOfSlot, money, timeLabel, type Facility, type Re
 import { Button, EmptyState, SectionTabs } from './student-controls'
 import { CalendarFeedback, useSlotCalendar } from './slot-calendar'
 import { color, displayFont } from './theme'
-import type { Standing } from './use-standing'
 
 const sections = ['Yaklaşan', 'Geçmiş'] as const
 const calendarDay = new Intl.DateTimeFormat('tr-TR', { timeZone: 'Europe/Istanbul', day: 'numeric' })
@@ -16,13 +15,12 @@ export function cancellationDeadline(startsAt: string, minutes: number) {
   return new Date(Date.parse(startsAt) - minutes * 60000).toISOString()
 }
 
-export function Reservations({ facilities, upcoming, history, now, busy, standing, openFacilities, openMap, createListing, openListings, cancel }: {
+export function Reservations({ facilities, upcoming, history, now, busy, openFacilities, openMap, createListing, openListings, cancel }: {
   facilities: Facility[]
   upcoming: Reservation[]
   history: Reservation[]
   now: number
   busy: boolean
-  standing: Standing | null
   openFacilities: () => void
   openMap: (facilityId: string) => void
   createListing: (item: Reservation) => void
@@ -37,17 +35,9 @@ export function Reservations({ facilities, upcoming, history, now, busy, standin
   const rebooked = new Set(upcoming.map(item => `${item.facility}|${item.starts_at}`))
   const closures = history.filter(item => item.cancelled_by === 'staff' && Date.parse(item.starts_at) > now
     && !rebooked.has(`${item.facility}|${item.starts_at}`))
-  const noShows = new Set(standing?.attendance.filter(entry => entry.status === 'no_show').map(entry => entry.reservation))
 
   return <View style={styles.stack}>
     <SectionTabs items={sections} selected={section} onSelect={setSection} label="Rezervasyon durumu" />
-    {standing?.suspended_until && <View style={styles.closure} role="alert">
-      <Feather name="pause-circle" size={18} color={color.danger} aria-hidden />
-      <View style={styles.historyCopy}>
-        <Text style={styles.closureTitle}>Yeni rezervasyonların {dayLabel(standing.suspended_until)} {timeLabel(standing.suspended_until)} tarihine kadar duraklatıldı</Text>
-        <Text style={styles.closureBody}>Tesis görevlisi son 30 günde iki maçında gelmedi olarak işaretledi. Bu sürede yeni saat ayıramaz ve ilanlara başvuramazsın; mevcut rezervasyonların geçerli. Bir yanlışlık varsa tesis görevlisine söyle, düzeltildiğinde duraklatma hemen kalkar.</Text>
-      </View>
-    </View>}
     {active && closures.map(item => <View key={item.id} style={styles.closure} role="alert">
       <Feather name="alert-triangle" size={18} color={color.danger} aria-hidden />
       <View style={styles.historyCopy}>
@@ -130,7 +120,7 @@ export function Reservations({ facilities, upcoming, history, now, busy, standin
         </View>
         <View style={styles.historyValue}>
           <Text style={styles.amount}>{money(item.price)}</Text>
-          <Text style={styles.status}>{item.status !== 'cancelled' ? noShows.has(item.id) ? 'Gelmedin' : 'Tamamlandı' : item.cancelled_by === 'staff' ? 'Tesis iptal etti' : 'İptal edildi'}</Text>
+          <Text style={styles.status}>{item.status !== 'cancelled' ? 'Tamamlandı' : item.cancelled_by === 'staff' ? 'Tesis iptal etti' : 'İptal edildi'}</Text>
         </View>
       </View>)}
     </View>}

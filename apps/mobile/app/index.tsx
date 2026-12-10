@@ -12,7 +12,6 @@ import { changeSlotPush, slotPushAvailable } from '../components/slot-push'
 import { useTeamInbox } from '../components/use-team-inbox'
 import { CampusNetwork, type NetworkSection } from '../components/campus-network'
 import { Reservations } from '../components/reservations'
-import { useStanding } from '../components/use-standing'
 import { Wallet } from '../components/wallet'
 import { NextMatch } from '../components/next-match'
 import { Offers } from '../components/offers'
@@ -62,7 +61,6 @@ export default function StudentApp() {
   const [facilityView, setFacilityView] = useState<FacilityView>()
   const activeFacilityView = facilityView ?? (member ? 'Rezervasyon' : 'Kampüs rehberi')
   const slotAlerts = useSlotAlerts(client, data?.profile.role === 'student' ? member ?? null : null)
-  const standing = useStanding(client, data?.profile.role === 'student' ? member ?? null : null, data)
   const [alertFocus, setAlertFocus] = useState<{ id: string }>()
   const [bookingNotice, setBookingNotice] = useState('')
   const teamInbox = useTeamInbox(client, data?.profile.role === 'student' ? member ?? null : null, tab === 'Kampüs Ağı')
@@ -470,7 +468,7 @@ export default function StudentApp() {
               </>}
 
               {tab === 'Rezervasyonlar' && <Reservations facilities={data.facilities} upcoming={upcoming} history={history} now={now}
-                busy={busy || !!confirmation} standing={standing} openFacilities={() => openBooking()}
+                busy={busy || !!confirmation} openFacilities={() => openBooking()}
                 openMap={openFacilityMap}
                 createListing={item => { setNetworkFacility(undefined); setComposer(item); setTab('Kampüs Ağı') }}
                 openListings={() => openNetwork('İlanlarım')} cancel={reviewCancellation} />}
