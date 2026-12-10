@@ -3,7 +3,7 @@ import Feather from '@expo/vector-icons/Feather'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Link, router, useLocalSearchParams } from 'expo-router'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ComponentProps, type ComponentRef } from 'react'
-import { dateTime, endOfSlot, listingServiceFee, timeLabel, money, type Application, type Facility, type Listing, type Reservation, type Slot, type StudentDetails } from '@zemin/pilot'
+import { dateTime, endOfSlot, listingServiceFee, studentMessages, timeLabel, money, type Application, type Facility, type Listing, type Reservation, type Slot, type StudentDetails } from '@zemin/pilot'
 import { usePilot } from '@zemin/pilot/react'
 import { BookingDock, FacilityBooking, useBookingSelection } from '../components/facility-booking'
 import { nearestAvailableSlots, ReservationAlternatives, type AlternativeStatus } from '../components/reservation-alternatives'
@@ -51,7 +51,7 @@ export default function StudentApp() {
   const { width } = useWindowDimensions()
   const { facility: requestedFacility, ilan } = useLocalSearchParams<{ facility?: string; ilan?: string | string[] }>()
   const requestedListing = Array.isArray(ilan) ? ilan[0] : ilan
-  const { member, email, data, error, busy, authenticate, refresh, act, signOut } = usePilot(client, createStudentRequestId)
+  const { member, email, data, error, busy, authenticate, refresh, act, signOut, dismissError } = usePilot(client, createStudentRequestId, studentMessages)
   const [tab, setTab] = useState<StudentPage>('Harita')
   const [listingMapOpen, setListingMapOpen] = useState(false)
   const mapFromListing = listingMapOpen && tab === 'Harita'
@@ -195,6 +195,8 @@ export default function StudentApp() {
   }, [refresh])
 
   useEffect(() => { scroll.current?.scrollTo({ y: 0, animated: false }) }, [contentTab])
+  // An action error belongs to the screen it happened on; do not carry it to the next tab or past a closed sheet.
+  useEffect(() => { dismissError() }, [contentTab, dismissError])
   useEffect(() => {
     if (tab === 'Fırsatlar') setOffersVisited(true)
   }, [tab])
@@ -221,6 +223,32 @@ export default function StudentApp() {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => { close(); return true })
     return () => subscription.remove()
   }, [accountOpen, walletOpen, closeProfile, closeWallet, profileExit, stayOnProfile, guardProfileExit])
+
+  // Android back unwinds one step at a time instead of leaving the app from any tab.
+  // The map tab keeps its own handler for panels and the return to a shared listing.
+  useEffect(() => {
+    if (Platform.OS !== 'android' || accountOpen) return
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (confirmation) {
+        if (!busy) setConfirmation(null)
+        return true
+      }
+      if (tab === 'Kampüs Ağı' && composer) {
+        setComposer(null)
+        return true
+      }
+      if (tab === 'Kampüs Ağı' && networkSection !== 'Keşfet') {
+        setNetworkSection('Keşfet')
+        return true
+      }
+      if (tab !== 'Harita') {
+        setTab('Harita')
+        return true
+      }
+      return false
+    })
+    return () => subscription.remove()
+  }, [accountOpen, confirmation, busy, tab, composer, networkSection])
 
   useEffect(() => {
     if (updatedProfile?.member === data?.profile.id && updatedProfile?.name === data?.profile.name) {
@@ -568,7 +596,7 @@ export default function StudentApp() {
                 <Text accessibilityRole="header" maxFontSizeMultiplier={1.65} style={styles.pageTitle}>{tab}</Text>
                 {profileButton}
               </View>}
-              {confirmation && <Modal visible transparent animationType="none" onRequestClose={() => { if (!busy) setConfirmation(null) }}>
+              {confirmation && <Modal visible transparent animationType="none" onRequestClose={() => { if (!busy) { setConfirmation(null); dismissError() } }}>
                 <View style={styles.overlay}>
                   <SafeAreaView edges={['bottom']} accessibilityViewIsModal style={styles.dialog}>
                     <ScrollView bounces={false} contentContainerStyle={styles.dialogContent}>
@@ -606,7 +634,7 @@ export default function StudentApp() {
                             onPress={() => void confirmation.run().then(ok => {
                               if (ok) setConfirmation(current => current === confirmation ? null : current)
                             })} />
-                          <Button label="Vazgeç" secondary disabled={busy} onPress={() => setConfirmation(null)} />
+                          <Button label="Vazgeç" secondary disabled={busy} onPress={() => { setConfirmation(null); dismissError() }} />
                         </View>
                       </>}
                     </ScrollView>

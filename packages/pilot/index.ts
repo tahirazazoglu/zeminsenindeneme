@@ -76,6 +76,28 @@ export const messages: Record<string, string> = {
   REQUEST_REUSED: 'İşlem kimliği başka bir istek için kullanıldı.',
   BOOKING_LIMIT: 'Bu tesiste aynı anda tutabileceğin rezervasyon sınırına ulaştın.',
   LISTING_PRICE_LIMIT: 'Kişi başı tutar, saha ücretini oyunculara bölüştürecek tutarı aşamaz.',
+  LOAD_FAILED: 'Veriler yüklenemedi. Yeniden deneyin.',
+  RATE_LIMITED: 'Çok sık deneme yapıldı. Biraz bekleyip tekrar deneyin.',
+  CONNECTION_FAILED: 'Bağlantı kurulamadı. Yeniden deneyin.',
+  CODE_INVALID: 'Kod geçersiz veya süresi dolmuş.',
+  CODE_NOT_SENT: 'Kod gönderilemedi. Davetli e-postanızı kontrol edin.',
+  ACTION_UNCONFIRMED: 'İşlem sonucu alınamadı. Aynı işlemi yeniden deneyin.',
+  SIGN_OUT_FAILED: 'Oturum kapatılamadı. Yeniden deneyin.',
+}
+
+/** The student app speaks informally ("sen"); the staff panel keeps the formal messages above. */
+export const studentMessages: Record<string, string> = {
+  ...messages,
+  FORBIDDEN: 'Bu işlem için yetkin yok veya kayıt artık açık değil.',
+  INVALID_INPUT: 'Girdiğin bilgileri kontrol et.',
+  PRICE_CHANGED: 'Tesis ücreti değişti. Saati yenileyip tekrar seç.',
+  INSUFFICIENT_BALANCE: 'Test bakiyen yetersiz.',
+  LOAD_FAILED: 'Veriler yüklenemedi. Yeniden dene.',
+  RATE_LIMITED: 'Çok sık deneme yapıldı. Biraz bekleyip tekrar dene.',
+  CONNECTION_FAILED: 'Bağlantı kurulamadı. Yeniden dene.',
+  CODE_NOT_SENT: 'Kod gönderilemedi. Davetli e-postanı kontrol et.',
+  ACTION_UNCONFIRMED: 'İşlem sonucu alınamadı. Aynı işlemi yeniden dene.',
+  SIGN_OUT_FAILED: 'Oturum kapatılamadı. Yeniden dene.',
 }
 
 export const applicationLabels = {

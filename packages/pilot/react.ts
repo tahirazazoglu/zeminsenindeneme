@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { messages, type Dashboard, type Operations } from './index'
 
-export function usePilot(client: SupabaseClient | null, requestId: () => string) {
+export function usePilot(client: SupabaseClient | null, requestId: () => string, copy: Record<string, string> = messages) {
   const [identity, setIdentity] = useState<{ id: string; email?: string } | null | undefined>(client ? undefined : null)
   const member = identity ? identity.id : identity
   const [data, setData] = useState<Dashboard | null>(null)
@@ -25,13 +25,13 @@ export function usePilot(client: SupabaseClient | null, requestId: () => string)
     const index = ++refreshIndex.current
     const { data: dashboard, error: failure } = await client.rpc('pilot_dashboard')
     if (index !== refreshIndex.current) return
-    if (failure) setError(messages[failure.message] ?? 'Veriler yüklenemedi. Yeniden deneyin.')
+    if (failure) setError(copy[failure.message] ?? copy.LOAD_FAILED)
     else {
       setData(dashboard as Dashboard)
       setError('')
       return dashboard as Dashboard
     }
-  }, [client, member])
+  }, [client, member, copy])
 
   useEffect(() => {
     setData(null)
@@ -55,17 +55,17 @@ export function usePilot(client: SupabaseClient | null, requestId: () => string)
       if (result.error) {
         const { code, name } = result.error
         if (code === 'over_email_send_rate_limit' || code === 'over_request_rate_limit') {
-          setError('Çok sık deneme yapıldı. Biraz bekleyip tekrar deneyin.')
+          setError(copy.RATE_LIMITED)
         } else if (name === 'AuthRetryableFetchError') {
-          setError('Bağlantı kurulamadı. Yeniden deneyin.')
+          setError(copy.CONNECTION_FAILED)
         } else {
-          setError(token ? 'Kod geçersiz veya süresi dolmuş.' : 'Kod gönderilemedi. Davetli e-postanızı kontrol edin.')
+          setError(token ? copy.CODE_INVALID : copy.CODE_NOT_SENT)
         }
         return false
       }
       return true
     } catch {
-      setError('Bağlantı kurulamadı. Yeniden deneyin.')
+      setError(copy.CONNECTION_FAILED)
       return false
     } finally {
       running.current = false
@@ -88,18 +88,18 @@ export function usePilot(client: SupabaseClient | null, requestId: () => string)
       retry.current.set(key, id)
       const { error: failure } = await client.rpc('pilot_action', { operation, payload, request_id: id })
       if (failure) {
-        const message = messages[failure.message]
-          ?? (failure.code === '23505' ? messages.ALREADY_EXISTS : /^(22|23)/.test(failure.code ?? '') ? messages.INVALID_INPUT : null)
+        const message = copy[failure.message]
+          ?? (failure.code === '23505' ? copy.ALREADY_EXISTS : /^(22|23)/.test(failure.code ?? '') ? copy.INVALID_INPUT : null)
         if (message) retry.current.delete(key)
         if (recover && await recover(failure.message)) return false
-        setError(message ?? 'İşlem sonucu alınamadı. Aynı işlemi yeniden deneyin.')
+        setError(message ?? copy.ACTION_UNCONFIRMED)
         return false
       }
       retry.current.delete(key)
       await refresh()
       return true
     } catch {
-      setError('İşlem sonucu alınamadı. Aynı işlemi yeniden deneyin.')
+      setError(copy.ACTION_UNCONFIRMED)
       return false
     } finally {
       running.current = false
@@ -110,9 +110,11 @@ export function usePilot(client: SupabaseClient | null, requestId: () => string)
   async function signOut() {
     if (running.current || !client) return false
     const result = await client.auth.signOut({ scope: 'local' })
-    if (result.error) setError('Oturum kapatılamadı. Yeniden deneyin.')
+    if (result.error) setError(copy.SIGN_OUT_FAILED)
     return !result.error
   }
 
-  return { member, email: identity?.email, data: data?.profile.id === member ? data : null, error, busy, authenticate, refresh, act, signOut }
+  const dismissError = useCallback(() => setError(''), [])
+
+  return { member, email: identity?.email, data: data?.profile.id === member ? data : null, error, busy, authenticate, refresh, act, signOut, dismissError }
 }
