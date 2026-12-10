@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { Client } from 'pg'
 import { testSlotAlerts } from './test-slot-alerts-db.mjs'
 import { testOperations } from './test-operations-db.mjs'
+import { testAttendance } from './test-attendance-db.mjs'
 import { localSettings } from './local-settings.mjs'
 
 const base = new URL(process.env.PILOT_DB_URL ?? localSettings().DB_URL)
@@ -409,6 +410,9 @@ try {
   assert.equal((await health(staff)).ledger_drift, 1)
   await db.query("update pilot.applications set status = 'expired' where id = $1", [drifting.id])
   console.log('Operasyon sağlığı testleri geçti: operatör kapsamı, gecikmiş mutabakat, bildirim kuyruğu ve defter tutarlılığı.')
+  await db.query(await readFile('supabase/migrations/20261211000100_attendance.sql', 'utf8'))
+  await testAttendance({ db, a, b, c, staff, guest, facility: facility[0] })
+  console.log('Yoklama testleri geçti: görevli kapsamı, yoklama penceresi, katılımcı denetimi, gelmeme cezası ve düzeltme.')
 
   async function actionForSameActor(id) {
     const connection = await connect()

@@ -6,6 +6,7 @@ import { usePilot } from '@zemin/pilot/react'
 import { OfferCheckout } from './offer-checkout'
 import { OfferManagement } from './offer-management'
 import { OperationsHealth } from './operations-health'
+import { Attendance } from './attendance'
 import { SlotCalendar } from './slot-calendar'
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL
@@ -407,6 +408,7 @@ export default function StaffPage() {
                   onClick={() => { setFailedForm(''); setCancelling(item) }}>İptal et</button> : '—'}</td>
             </tr>)}</tbody></table></div>}
         </section>
+        <Attendance key={`attendance-${facility.id}`} client={client} facilityId={facility.id} facilityName={facility.name} />
         <CancelDialog reservation={cancelling} busy={busy} serverError={error} onClose={() => setCancelling(null)} submit={cancelReservation} />
       </>}
     {client && member && data?.profile.role === 'staff' && <>
