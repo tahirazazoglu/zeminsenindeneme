@@ -20,7 +20,7 @@ export function useBookingFlow({ act, refresh, data, refreshSlotAlerts, clearSlo
   clearSlot: () => void
   selectExactSlot: (slot: Slot) => void
   focusSlot: (id?: string) => void
-  onReserved: () => void
+  onReserved: (slot: Slot) => void
 }) {
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null)
 
@@ -90,7 +90,7 @@ export function useBookingFlow({ act, refresh, data, refreshSlotAlerts, clearSlo
           await loadAlternatives(slot, reason)
           return true
         })
-        if (success) onReserved()
+        if (success) onReserved(slot)
         return success
       },
     })

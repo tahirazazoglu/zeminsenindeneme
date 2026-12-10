@@ -49,6 +49,9 @@ export default function StudentApp() {
   const requestedListing = Array.isArray(ilan) ? ilan[0] : ilan
   const { member, email, data, error, busy, authenticate, refresh, act, signOut, dismissError } = usePilot(client, createStudentRequestId, studentMessages)
   const [tab, setTab] = useState<StudentTab>('Harita')
+  // The hour just booked, so Rezervasyonlar can offer the next steps for it once.
+  const [justBooked, setJustBooked] = useState<string>()
+  useEffect(() => { if (tab !== 'Rezervasyonlar') setJustBooked(undefined) }, [tab])
   const [listingMapOpen, setListingMapOpen] = useState(false)
   const mapFromListing = listingMapOpen && tab === 'Harita'
   const contentTab = mapFromListing ? 'Kampüs Ağı' : tab
@@ -100,7 +103,7 @@ export default function StudentApp() {
   } = useBookingFlow({
     act, refresh, data, refreshSlotAlerts: slotAlerts.refresh,
     clearSlot: booking.clearSlot, selectExactSlot: booking.selectExactSlot,
-    focusSlot: id => setAlertFocus(id ? { id } : undefined), onReserved: () => setTab('Rezervasyonlar'),
+    focusSlot: id => setAlertFocus(id ? { id } : undefined), onReserved: slot => { setJustBooked(`${slot.facility}|${slot.starts_at}`); setTab('Rezervasyonlar') },
   })
   const bookingRequest = useRef<string | null>(null)
   const [bookingUnavailable, setBookingUnavailable] = useState(false)
@@ -468,7 +471,7 @@ export default function StudentApp() {
               </>}
 
               {tab === 'Rezervasyonlar' && <Reservations facilities={data.facilities} upcoming={upcoming} history={history} now={now}
-                busy={busy || !!confirmation} openFacilities={() => openBooking()}
+                busy={busy || !!confirmation} justBooked={justBooked} dismissJustBooked={() => setJustBooked(undefined)} openFacilities={() => openBooking()}
                 openMap={openFacilityMap}
                 createListing={item => { setNetworkFacility(undefined); setComposer(item); setTab('Kampüs Ağı') }}
                 openListings={() => openNetwork('İlanlarım')} cancel={reviewCancellation} />}

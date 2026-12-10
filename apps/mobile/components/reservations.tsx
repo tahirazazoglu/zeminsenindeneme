@@ -15,12 +15,14 @@ export function cancellationDeadline(startsAt: string, minutes: number) {
   return new Date(Date.parse(startsAt) - minutes * 60000).toISOString()
 }
 
-export function Reservations({ facilities, upcoming, history, now, busy, openFacilities, openMap, createListing, openListings, cancel }: {
+export function Reservations({ facilities, upcoming, history, now, busy, justBooked, dismissJustBooked, openFacilities, openMap, createListing, openListings, cancel }: {
   facilities: Facility[]
   upcoming: Reservation[]
   history: Reservation[]
   now: number
   busy: boolean
+  justBooked?: string
+  dismissJustBooked: () => void
   openFacilities: () => void
   openMap: (facilityId: string) => void
   createListing: (item: Reservation) => void
@@ -38,6 +40,21 @@ export function Reservations({ facilities, upcoming, history, now, busy, openFac
 
   return <View style={styles.stack}>
     <SectionTabs items={sections} selected={section} onSelect={setSection} label="Rezervasyon durumu" />
+    {active && (() => {
+      const booked = justBooked ? upcoming.find(item => `${item.facility}|${item.starts_at}` === justBooked) : undefined
+      if (!booked) return null
+      return <View style={styles.success} role="status">
+        <Feather name="check-circle" size={20} color={color.action} aria-hidden />
+        <View style={styles.historyCopy}>
+          <Text style={styles.successTitle}>Rezervasyonun hazır: {booked.facility_name}, {dayLabel(booked.starts_at)} {timeLabel(booked.starts_at)}</Text>
+          <Text style={styles.closureBody}>Eksik oyuncun varsa ilan aç; başvuranları sen seçersin, payları maç başlayınca test bakiyene geçer.</Text>
+          <View style={styles.actions}>
+            {!booked.listing_id && <Button label="Oyuncu bul" disabled={busy} onPress={() => { dismissJustBooked(); createListing(booked) }} />}
+            <Button label="Tamam" secondary onPress={dismissJustBooked} />
+          </View>
+        </View>
+      </View>
+    })()}
     {active && closures.map(item => <View key={item.id} style={styles.closure} role="alert">
       <Feather name="alert-triangle" size={18} color={color.danger} aria-hidden />
       <View style={styles.historyCopy}>
@@ -155,6 +172,8 @@ const styles = StyleSheet.create({
   historyCopy: { flexGrow: 1, flexShrink: 1, minWidth: 135, gap: 3 },
   historyTitle: { color: color.ink, fontWeight: '800', fontSize: 15 },
   historyValue: { gap: 3, alignItems: 'flex-end' },
+  success: { flexDirection: 'row', gap: 10, alignItems: 'flex-start', padding: 12, borderRadius: 10, backgroundColor: color.tint, borderWidth: 1, borderColor: color.action },
+  successTitle: { color: color.ink, fontSize: 15, fontWeight: '800' },
   closure: { flexDirection: 'row', gap: 10, alignItems: 'flex-start', padding: 12, borderRadius: 10, backgroundColor: color.dangerTint, borderWidth: 1, borderColor: color.danger },
   closureTitle: { color: color.ink, fontSize: 14, fontWeight: '800' },
   closureBody: { color: color.ink, fontSize: 13 },

@@ -52,6 +52,23 @@ function schedule(startsAt: string) {
   return `${dayLabel(startsAt)} · ${timeLabel(startsAt)}–${timeLabel(endOfSlot(startsAt))}`
 }
 
+function initials(name: string) {
+  return name.split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]!.toLocaleUpperCase('tr')).join('')
+}
+
+// Who is already on the pitch and how many places are left, as seats rather than a count.
+function Seats({ owner, filled, capacity }: { owner: string; filled: number; capacity: number }) {
+  const open = Math.max(0, capacity - filled)
+  const label = `${owner} ve ${filled} oyuncu katıldı, ${open ? `${open} boş yer` : 'boş yer yok'}`
+  return <View style={styles.seats} accessibilityRole="image" accessibilityLabel={label}>
+    <View style={[styles.seat, styles.ownerSeat]}><Text style={styles.ownerInitials}>{initials(owner)}</Text></View>
+    {Array.from({ length: filled }, (_, index) => <View key={`f${index}`} style={[styles.seat, styles.filledSeat]}>
+      <Feather name="user" size={14} color={color.surface} />
+    </View>)}
+    {Array.from({ length: open }, (_, index) => <View key={`o${index}`} style={[styles.seat, styles.openSeat]} />)}
+  </View>
+}
+
 function ListingShare({ id, facility }: { id: string; facility: string }) {
   const sharing = useRef(false)
   const [status, setStatus] = useState<'copied' | 'error' | { url: string }>()
@@ -340,6 +357,7 @@ export function CampusNetwork({ renderHeader, client, inbox, scrollToTop, facili
                 : item.status === 'cancelled' ? 'İptal edildi' : 'Kapalı'}</Text>
           </View>
           <Text style={styles.body}>{item.description}</Text>
+          {isOpen && item.capacity <= 12 && <Seats owner={item.owner_name} filled={item.filled} capacity={item.capacity} />}
           <View style={styles.listingFoot}>
             <View style={styles.grow}>
               {!item.mine && <Text style={styles.muted}>{item.owner_name}</Text>}
@@ -347,6 +365,7 @@ export function CampusNetwork({ renderHeader, client, inbox, scrollToTop, facili
             </View>
             {!item.mine && !request && isOpen && remaining > 0 && <Button label="Başvur"
               disabled={busy || balance < item.price} onPress={() => apply(item)} />}
+            {!item.mine && !request && isOpen && remaining === 0 && <Button label="Dolu" disabled onPress={() => {}} />}
             {mapKey && <IconButton icon="map-pin" label={`${item.facility_name} haritada gör`} onPress={() => openMap(mapKey)} />}
             {canAddToCalendar && <IconButton icon="calendar" label="Takım etkinliğini takvime ekle"
               disabled={!!calendar.pending} busy={calendar.pending === item.id}
@@ -418,6 +437,12 @@ const styles = StyleSheet.create({
   closedStatus: { backgroundColor: color.booked, color: color.muted },
   listingHead: { flexDirection: 'row', alignItems: 'flex-start', flexWrap: 'wrap', gap: 8 },
   listingStatus: { color: color.action, backgroundColor: color.tint, borderRadius: 5, paddingHorizontal: 7, paddingVertical: 4, fontSize: 12, fontWeight: '700' },
+  seats: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  seat: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  ownerSeat: { backgroundColor: color.forest },
+  ownerInitials: { color: color.accent, fontSize: 13, fontWeight: '800' },
+  filledSeat: { backgroundColor: color.action },
+  openSeat: { borderWidth: 1.5, borderStyle: 'dashed', borderColor: color.field },
   listingFoot: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
   shareFeedback: { flexBasis: '100%', color: color.action, fontSize: 13 },
   shareLink: { color: color.ink, borderWidth: 1, borderColor: color.line, borderRadius: 8, paddingHorizontal: 9, minHeight: 44, fontSize: 16 },
