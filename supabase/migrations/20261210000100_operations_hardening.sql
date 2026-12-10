@@ -142,7 +142,8 @@ begin
       select * into slot_row from pilot.slots where id = booking.slot;
     end if;
     select f.* into court from pilot.facilities f join pilot.staff_facilities sf on sf.facility = f.id
-      where sf.member = actor and f.id = coalesce(slot_row.facility, target);
+      where sf.member = actor
+        and f.id = case when operation in ('publish_slot', 'staff_cancel') then slot_row.facility else target end;
     if not found then raise exception 'FORBIDDEN'; end if;
 
     if operation = 'facility_rules' then

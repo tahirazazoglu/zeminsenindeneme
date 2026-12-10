@@ -6,7 +6,13 @@ export function usePilot(client: SupabaseClient | null, requestId: () => string,
   const [identity, setIdentity] = useState<{ id: string; email?: string } | null | undefined>(client ? undefined : null)
   const member = identity ? identity.id : identity
   const [data, setData] = useState<Dashboard | null>(null)
-  const [error, setError] = useState('')
+  const [error, setErrorState] = useState('')
+  // A background refresh may clear its own load error, never the result of a failed action.
+  const errorSource = useRef<'load' | 'other'>('other')
+  const setError = useCallback((message: string, source: 'load' | 'other' = 'other') => {
+    errorSource.current = source
+    setErrorState(message)
+  }, [])
   const [busy, setBusy] = useState(false)
   const running = useRef(false)
   const refreshIndex = useRef(0)
@@ -25,13 +31,13 @@ export function usePilot(client: SupabaseClient | null, requestId: () => string,
     const index = ++refreshIndex.current
     const { data: dashboard, error: failure } = await client.rpc('pilot_dashboard')
     if (index !== refreshIndex.current) return
-    if (failure) setError(copy[failure.message] ?? copy.LOAD_FAILED)
+    if (failure) setError(copy[failure.message] ?? copy.LOAD_FAILED, 'load')
     else {
       setData(dashboard as Dashboard)
-      setError('')
+      if (errorSource.current === 'load') setError('')
       return dashboard as Dashboard
     }
-  }, [client, member, copy])
+  }, [client, member, copy, setError])
 
   useEffect(() => {
     setData(null)
@@ -114,7 +120,7 @@ export function usePilot(client: SupabaseClient | null, requestId: () => string,
     return !result.error
   }
 
-  const dismissError = useCallback(() => setError(''), [])
+  const dismissError = useCallback(() => setError(''), [setError])
 
   return { member, email: identity?.email, data: data?.profile.id === member ? data : null, error, busy, authenticate, refresh, act, signOut, dismissError }
 }

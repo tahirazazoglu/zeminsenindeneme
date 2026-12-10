@@ -32,7 +32,9 @@ export function Reservations({ facilities, upcoming, history, now, busy, openFac
   const active = section === 'Yaklaşan'
   const records = active ? upcoming : history
   // Hours the facility closed that would still have been ahead: the student must not miss these.
-  const closures = history.filter(item => item.cancelled_by === 'staff' && Date.parse(item.starts_at) > now)
+  const rebooked = new Set(upcoming.map(item => `${item.facility}|${item.starts_at}`))
+  const closures = history.filter(item => item.cancelled_by === 'staff' && Date.parse(item.starts_at) > now
+    && !rebooked.has(`${item.facility}|${item.starts_at}`))
 
   return <View style={styles.stack}>
     <SectionTabs items={sections} selected={section} onSelect={setSection} label="Rezervasyon durumu" />

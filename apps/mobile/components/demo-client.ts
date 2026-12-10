@@ -126,7 +126,8 @@ export function createDemoClient() {
       const application = data.applications.find(item => item.id === id && item.mine && item.status === 'pending')
       if (!application) return failure('FORBIDDEN')
       application.status = 'withdrawn'
-      threads.delete(application.id)
+      const thread = threads.get(application.id)
+      if (thread) thread.writable = false
       movement('application_release', application.price)
       return success({ id })
     }

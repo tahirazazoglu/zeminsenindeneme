@@ -177,11 +177,12 @@ export function CampusNetwork({ renderHeader, client, inbox, scrollToTop, facili
   const sportLabel = (listing: Listing) => facilitiesById.get(listing.facility_id)?.label
   const explore = section === 'Keşfet' && !sharedId && !facilityFilter
   const activeSport = explore ? selectedSport : undefined
-  const activeDay = explore ? selectedDay : undefined
   const availableDays = new Map<string, string>()
   if (explore) for (const item of visible) {
     if (open(item)) availableDays.set(dayKey(item.starts_at), dayLabel(item.starts_at))
   }
+  // A day whose last open listing disappeared (e.g. after applying) no longer filters anything.
+  const activeDay = explore && selectedDay && availableDays.has(selectedDay) ? selectedDay : undefined
   const active = visible.filter(item => open(item)
     && (!activeSport || sportLabel(item) === activeSport)
     && (!activeDay || dayKey(item.starts_at) === activeDay))

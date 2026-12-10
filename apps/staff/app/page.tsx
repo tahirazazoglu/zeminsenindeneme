@@ -309,7 +309,7 @@ export default function StaffPage() {
       : !facility ? null
       : <>
         <div className="toolbar">
-          <label>Tesis<select value={facility.id} onChange={event => { setSelectedId(event.target.value); setSlotError(''); setNotice(''); setSlotDate(''); setSelectedHour(''); setAllDays(false); setReservationStatus('all') }}>
+          <label>Tesis<select value={facility.id} onChange={event => { setSelectedId(event.target.value); setFailedForm(''); setSlotError(''); setNotice(''); setSlotDate(''); setSelectedHour(''); setAllDays(false); setReservationStatus('all') }}>
             {data.facilities.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
           </select></label>
           <div className="toolbarActions">
@@ -345,6 +345,7 @@ export default function StaffPage() {
             studentsByStart={studentsByStart} busy={busy} error={error}
             changePublication={async slot => {
               setNotice('')
+              setFailedForm('')
               const ok = await act('publish_slot', { id: slot.id, published: !slot.published })
               if (ok) setNotice(`${facility.name} · ${dateTime(slot.starts_at)} ${slot.published ? 'kapatıldı' : 'yayımlandı'}.`)
               return ok
