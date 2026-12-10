@@ -28,8 +28,8 @@ jobs:
       NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:55321
       NEXT_PUBLIC_SUPABASE_KEY: ci-placeholder
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -39,3 +39,31 @@ jobs:
       - run: npm run test:slot-alerts
       - run: npm run db:test
       - run: npm run build -w @zemin/staff
+
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run db:start
+      - run: npm run db:seed
+      - name: Start the student web preview and the staff panel
+        run: |
+          (cd apps/mobile && CI=1 npx expo start --web --port 8081 > ../../expo.log 2>&1 &)
+          (npm run staff -- --hostname 127.0.0.1 > staff.log 2>&1 &)
+          for port in 8081 3100; do
+            for attempt in $(seq 1 90); do curl -sf "http://127.0.0.1:$port" > /dev/null && break; sleep 2; done
+            curl -sf "http://127.0.0.1:$port" > /dev/null
+          done
+      - run: npm run db:test-api
+      - run: npm run test:student-discovery
+      - run: npm run test:staff-web
+      - name: Server logs
+        if: failure()
+        run: tail -n 80 expo.log staff.log
