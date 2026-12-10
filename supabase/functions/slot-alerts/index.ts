@@ -4,10 +4,20 @@ const project = Deno.env.get('SUPABASE_URL')
 const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
 const secret = Deno.env.get('SLOT_ALERT_DISPATCH_SECRET')
 const expoKey = Deno.env.get('EXPO_ACCESS_TOKEN')
+const encoder = new TextEncoder()
+
+// Compares in time that depends only on the expected length, so the secret cannot be guessed byte by byte.
+function sameSecret(given: string | null, expected: string) {
+  const a = encoder.encode(given ?? '')
+  const b = encoder.encode(expected)
+  let difference = a.length ^ b.length
+  for (let index = 0; index < b.length; index++) difference |= (a[index] ?? 0) ^ b[index]
+  return difference === 0
+}
 
 Deno.serve(async request => {
   if (request.method !== 'POST') return new Response(null, { status: 405 })
-  if (!secret || request.headers.get('x-slot-dispatch-secret') !== secret) return new Response(null, { status: 401 })
+  if (!secret || !sameSecret(request.headers.get('x-slot-dispatch-secret'), secret)) return new Response(null, { status: 401 })
   if (!project || !serviceKey) return new Response(null, { status: 503 })
   const rpc = async <T = void>(method: string, body: object): Promise<T> => {
     const response = await fetch(`${project}/rest/v1/rpc/${method}`, {

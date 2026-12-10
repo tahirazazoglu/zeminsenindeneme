@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import assert from 'node:assert/strict'
 import { Client } from 'pg'
 import { testSlotAlerts } from './test-slot-alerts-db.mjs'
+import { testOperations } from './test-operations-db.mjs'
 import { localSettings } from './local-settings.mjs'
 
 const base = new URL(process.env.PILOT_DB_URL ?? localSettings().DB_URL)
@@ -393,6 +394,10 @@ try {
   assert.deepEqual(publicLinks, [{ facility_id: facility[1].id, map_key: 'vadi-tennis' }])
   assert.equal((await dashboard(a)).facilities.find(item => item.id === facility[1].id).campus_map_key, 'vadi-tennis')
   console.log('Kampüs tesis bağlantısı testleri geçti: herkese açık alanlar, tekillik ve geçerli harita noktası.')
+
+  await db.query(await readFile('supabase/migrations/20261210000100_operations_hardening.sql', 'utf8'))
+  await testOperations({ db, a, b, c, staff, guest, facility: facility[0], otherFacility: facility[1], action, dashboard })
+  console.log('İşletim testleri geçti: girdi doğrulama, toplu saat, kullanım sınırı, ilan fiyat sınırı, başvuru geri çekme, görevli iptali, mutabakat yalıtımı, para değişmezleri ve fonksiyon yetkileri.')
 
   async function actionForSameActor(id) {
     const connection = await connect()
