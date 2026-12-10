@@ -41,7 +41,8 @@ jobs:
       - run: npm run build -w @zemin/staff
 
   e2e:
-    runs-on: ubuntu-latest
+    # Playwright 1.59 ships browser dependencies for Ubuntu 24.04, not for the newer ubuntu-latest image.
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
@@ -66,4 +67,4 @@ jobs:
       - run: npm run test:staff-web
       - name: Server logs
         if: failure()
-        run: tail -n 80 expo.log staff.log
+        run: tail -n 80 expo.log staff.log || true
