@@ -10,8 +10,8 @@ import { SlotAlertPanel } from '../components/slot-alert-panel'
 import { useSlotAlerts } from '../components/use-slot-alerts'
 import { changeSlotPush, slotPushAvailable } from '../components/slot-push'
 import { useTeamInbox } from '../components/use-team-inbox'
-import { MySummary } from '../components/my-summary'
-import { CampusNetwork, FindPlayersSheet, MatchSheet, busyHours, type ComposerState, type NetworkSection } from '../components/campus-network'
+import { MyRequests, MySummary } from '../components/my-summary'
+import { CampusNetwork, FindPlayersSheet, MatchSheet, busyHours, requestLabels, schedule, type ComposerState, type NetworkSection } from '../components/campus-network'
 import { BottomSheet } from '../components/bottom-sheet'
 import { BookedNotice, Reservations } from '../components/reservations'
 import { Wallet } from '../components/wallet'
@@ -48,7 +48,7 @@ export default function StudentApp() {
   const { member, email, data, error, busy, authenticate, refresh, act, signOut, dismissError } = usePilot(client, createStudentRequestId, studentMessages)
   const [tab, setTab] = useState<StudentTab>('Keşfet')
   // Benim holds the student's bookings and their wallet side by side.
-  const [mySection, setMySection] = useState<'Rezervasyonlar' | 'Cüzdan'>('Rezervasyonlar')
+  const [mySection, setMySection] = useState<'Rezervasyonlar' | 'İsteklerim' | 'Cüzdan'>('Rezervasyonlar')
   // Booking happens in a sheet over the map, so the student never leaves the place they started from.
   // 'facility': opened from one facility; 'any': opened without one and shows the facility picker.
   const [bookingSheet, setBookingSheet] = useState<'facility' | 'any' | null>(null)
@@ -400,7 +400,7 @@ export default function StudentApp() {
   const showStudentNav = !data || data.profile.role === 'student'
   const sheetOpen = studentReady && !!bookingSheet && tab === 'Keşfet' && !accountOpen
   const composerOpen = studentReady && !!composer && !accountOpen
-  const matchOpen = studentReady && !!matchId && contentTab === 'Maçlar' && !mapFromListing && !accountOpen
+  const matchOpen = studentReady && !!matchId && (contentTab === 'Maçlar' || contentTab === 'Benim') && !mapFromListing && !accountOpen
   const eligible = upcoming.filter(item => !item.listing_id)
   const findPlayers = () => setComposer(eligible.length === 1 ? eligible[0]! : 'picker')
   const bookedReservation = justBooked ? upcoming.find(item => `${item.facility}|${item.starts_at}` === justBooked) : undefined
@@ -499,14 +499,16 @@ export default function StudentApp() {
               {/* Followed hours belong with the student's own things too; the same panel stays in Saat ayırt. */}
               {tab === 'Benim' && client && member && <SlotAlertPanel alerts={slotAlerts} client={client} member={member}
                 openSlot={id => void openSlotAlert(id)} />}
-              {tab === 'Benim' && <SectionTabs items={['Rezervasyonlar', 'Cüzdan'] as const} selected={mySection}
+              {tab === 'Benim' && <SectionTabs items={['Rezervasyonlar', 'İsteklerim', 'Cüzdan'] as const} selected={mySection}
                 onSelect={setMySection} label="Benim bölümleri" />}
+              {tab === 'Benim' && mySection === 'İsteklerim' && <MyRequests applications={data.applications} listings={data.listings}
+                now={now} labels={requestLabels} schedule={schedule} openMatch={setMatchId} />}
               {tab === 'Benim' && mySection === 'Cüzdan' && <Wallet data={data} openApplications={() => openNetwork('Maçlarım')} />}
               {tab === 'Benim' && mySection === 'Rezervasyonlar' && <Reservations facilities={data.facilities} upcoming={upcoming} history={history} now={now}
                 busy={busy || !!confirmation} openFacilities={() => openBooking()}
                 openMap={openFacilityMap}
                 createListing={item => setComposer(item)}
-                openMatch={id => { openNetwork('Maçlarım'); setMatchId(id) }} cancel={reviewCancellation} />}
+                openMatch={setMatchId} cancel={reviewCancellation} />}
 
               {contentTab === 'Maçlar' && client && <CampusNetwork renderHeader={() => <View style={styles.toolbar}>
                 <Text accessibilityRole="header" maxFontSizeMultiplier={1.65} style={styles.pageTitle}>Maçlar</Text>

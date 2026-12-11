@@ -21,7 +21,7 @@ type Inbox = ReturnType<typeof useTeamInbox>
 type Icon = ComponentProps<typeof Feather>['name']
 
 /** How the student's own request reads to them, in plain words rather than application states. */
-const requestLabels: Record<Application['status'], string> = {
+export const requestLabels: Record<Application['status'], string> = {
   pending: 'Onay bekliyor', accepted: 'Maçtasın', rejected: 'Kabul edilmedi', withdrawn: 'Vazgeçtin',
   refunded: 'İade edildi', expired: 'Yanıt gelmedi', settled: 'Oynandı',
 }
@@ -31,7 +31,7 @@ const playerLabels: Record<Application['status'], string> = {
   refunded: 'İade edildi', expired: 'Yanıt verilmedi', settled: 'Oynadı',
 }
 
-function schedule(startsAt: string) {
+export function schedule(startsAt: string) {
   return `${dayLabel(startsAt)} · ${timeLabel(startsAt)}–${timeLabel(endOfSlot(startsAt))}`
 }
 
