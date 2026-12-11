@@ -8,6 +8,13 @@ import { color, displayFont } from './theme'
 const weekday = new Intl.DateTimeFormat('tr-TR', { timeZone: 'Europe/Istanbul', weekday: 'short' })
 const month = new Intl.DateTimeFormat('tr-TR', { timeZone: 'Europe/Istanbul', month: 'short' })
 const dayNumber = new Intl.DateTimeFormat('tr-TR', { timeZone: 'Europe/Istanbul', day: 'numeric' })
+const hourOfDay = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Istanbul', hour: '2-digit', hourCycle: 'h23' })
+// Time-first search: with many facilities, students usually know when they are free before they know where.
+const windows = [
+  { key: 'morning', label: 'Sabah', from: 6, to: 12 },
+  { key: 'afternoon', label: 'Öğleden sonra', from: 12, to: 17 },
+  { key: 'evening', label: 'Akşam', from: 17, to: 24 },
+] as const
 
 export function useBookingSelection(facilities: Facility[], slots: Slot[], now: number) {
   const [facilityId, setFacilityId] = useState<string>()
@@ -66,7 +73,7 @@ export function useBookingSelection(facilities: Facility[], slots: Slot[], now: 
     setSlotId(id)
   }
 
-  return { facility, nextAvailable, days, currentDay, daySlots, selected, selectFacility, selectDay, selectSlot, selectExactSlot,
+  return { slots, now, facility, nextAvailable, days, currentDay, daySlots, selected, selectFacility, selectDay, selectSlot, selectExactSlot,
     clearSlot: () => setSlotId(undefined), reset }
 }
 
@@ -91,9 +98,10 @@ export function FacilityBooking({ facilities, selection, fixed, openMap, openLis
   const [showFacilities, setShowFacilities] = useState(false)
   // Many facilities: choose a sport first, then facilities are listed soonest free hour first.
   const [sport, setSport] = useState<string>()
+  const [timeWindow, setTimeWindow] = useState<(typeof windows)[number]['key']>()
   const [onlyAvailable, setOnlyAvailable] = useState(false)
   useEffect(() => { if (alertFocusSlot) setOnlyAvailable(false) }, [alertFocusSlot])
-  const { facility, nextAvailable, days, currentDay, daySlots, selected, selectFacility, selectDay, selectSlot } = selection
+  const { slots, now, facility, nextAvailable, days, currentDay, daySlots, selected, selectFacility, selectDay, selectSlot } = selection
 
   if (!facility) return <Text style={styles.muted}>Rezervasyona açık tesis yok.</Text>
 
@@ -106,19 +114,40 @@ export function FacilityBooking({ facilities, selection, fixed, openMap, openLis
     : `En geç başlangıçtan ${cutoff} önce iptal edebilirsin.`
   const sportName = (item: Facility) => item.sport.trim()
   const sportNames = Array.from(new Set(facilities.map(sportName))).sort((a, b) => a.localeCompare(b, 'tr'))
+  const range = windows.find(item => item.key === timeWindow)
+  const nextInWindow = new Map<string, Slot>()
+  if (range) for (const slot of slots) {
+    if (slot.booked || Date.parse(slot.starts_at) <= now || nextInWindow.has(slot.facility)) continue
+    const hour = Number(hourOfDay.format(new Date(slot.starts_at)))
+    if (hour >= range.from && hour < range.to) nextInWindow.set(slot.facility, slot)
+  }
+  const nextFor = (item: Facility) => range ? nextInWindow.get(item.id) : nextAvailable.get(item.id)
   const soonest = (item: Facility) => {
-    const next = nextAvailable.get(item.id)
+    const next = nextFor(item)
     return next ? Date.parse(next.starts_at) : Number.POSITIVE_INFINITY
   }
-  const ranked = facilities.filter(item => !sport || sportName(item) === sport).sort((a, b) => soonest(a) - soonest(b))
+  const ranked = facilities.filter(item => (!sport || sportName(item) === sport) && (!range || nextInWindow.has(item.id))).sort((a, b) => soonest(a) - soonest(b))
   const topFacilities = ranked.slice(0, 3)
-  const pickerFacilities = showFacilities || sport ? ranked : topFacilities.some(item => item.id === facility.id) || ranked.length <= 3
+  const pickerFacilities = showFacilities || sport || range ? ranked : topFacilities.some(item => item.id === facility.id) || ranked.length <= 3
     ? topFacilities : [...topFacilities.slice(0, 2), facility]
   const availableCount = daySlots.filter(slot => !slot.booked).length
   const canFilter = availableCount > 0 && availableCount < daySlots.length
   const visibleSlots = onlyAvailable && canFilter ? daySlots.filter(slot => !slot.booked) : daySlots
 
   return <View style={styles.layout}>
+    {!fixed && facilities.length > 1 && <ScrollView horizontal showsHorizontalScrollIndicator={false}
+      accessibilityRole="radiogroup" accessibilityLabel="Ne zaman" contentContainerStyle={styles.sportRow} style={styles.sportScroll}>
+      {[undefined, ...windows].map(item => {
+        const chosen = timeWindow === item?.key
+        return <Pressable key={item?.key ?? 'any'} accessibilityRole="radio" aria-checked={chosen}
+          onPress={() => setTimeWindow(item?.key)}
+          style={({ pressed }) => [styles.sportChip, chosen && styles.sportChipActive, pressed && styles.pressed]}>
+          {item && <Feather name={item.key === 'morning' ? 'sunrise' : item.key === 'afternoon' ? 'sun' : 'moon'} size={14}
+            color={chosen ? color.surface : color.action} aria-hidden />}
+          <Text style={[styles.sportChipText, chosen && styles.sportChipTextActive]}>{item?.label ?? 'En yakın'}</Text>
+        </Pressable>
+      })}
+    </ScrollView>}
     {!fixed && sportNames.length > 2 && <ScrollView horizontal showsHorizontalScrollIndicator={false}
       accessibilityRole="radiogroup" accessibilityLabel="Spor" contentContainerStyle={styles.sportRow} style={styles.sportScroll}>
       {[undefined, ...sportNames].map(name => {
@@ -134,15 +163,16 @@ export function FacilityBooking({ facilities, selection, fixed, openMap, openLis
         </Pressable>
       })}
     </ScrollView>}
-    {!fixed && facilities.length > 1 && <View style={styles.facilityPicker}>
+    {!fixed && range && ranked.length === 0 && <Text style={styles.muted}>Bu aralıkta boş saat yok. Başka bir aralık ya da spor seç.</Text>}
+    {!fixed && facilities.length > 1 && ranked.length > 0 && <View style={styles.facilityPicker}>
       <View accessibilityRole="radiogroup" accessibilityLabel="Rezervasyon tesisi">
         {pickerFacilities.map(item => {
             const active = facility.id === item.id
-            const next = nextAvailable.get(item.id)
+            const next = nextFor(item)
             const sport = preferredSport(item.sport)
             return <Pressable key={item.id} accessibilityRole="radio" accessibilityLabel={item.name}
               accessibilityHint={next ? dayLabel(next.starts_at) + ' ' + timeLabel(next.starts_at) : 'Boş saat yok'}
-              aria-checked={active} onPress={() => selectFacility(item.id)}
+              aria-checked={active} onPress={() => range && next ? selection.selectExactSlot(next) : selectFacility(item.id)}
               style={({ pressed }) => [styles.facilityOption, active && styles.facilityActive, pressed && styles.pressed]}>
               <View style={styles.facilityIcon} aria-hidden>
                 <Feather name={active ? 'check' : sport === 'football' ? 'target' : sport === 'tennis' ? 'circle' : 'activity'} size={19} color={color.action} />
@@ -287,7 +317,7 @@ const styles = StyleSheet.create({
   layout: { gap: 12 },
   sportScroll: { marginHorizontal: -16, flexGrow: 0 },
   sportRow: { gap: 8, paddingHorizontal: 16 },
-  sportChip: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 20, borderWidth: 1, borderColor: color.line, backgroundColor: color.surface, userSelect: 'none' },
+  sportChip: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 20, borderWidth: 1, borderColor: color.line, backgroundColor: color.surface, userSelect: 'none' },
   sportChipActive: { backgroundColor: color.action, borderColor: color.action },
   sportChipText: { color: color.ink, fontSize: 14, fontWeight: '700' },
   sportChipTextActive: { color: color.surface },
