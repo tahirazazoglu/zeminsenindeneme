@@ -84,7 +84,7 @@ export function StudentSignIn({ busy, error, authenticate, onReturnToMap, return
         <View style={styles.form}>
           {onDemo ? <>
             <Text accessibilityRole="header" style={styles.title}>Öğrenci demosu</Text>
-            <Text style={styles.body}>Örnek hesapla haritayı keşfet, rezervasyon yap ve Kampüs Ağı’nı dene.</Text>
+            <Text style={styles.body}>Örnek hesapla haritayı keşfet, saat ayırt ve bir maça katıl.</Text>
             {error !== '' && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
             <Pressable accessibilityRole="button" disabled={busy} onPress={onDemo}
               style={({ pressed }) => [styles.primary, busy && styles.disabled, pressed && styles.pressed]}>

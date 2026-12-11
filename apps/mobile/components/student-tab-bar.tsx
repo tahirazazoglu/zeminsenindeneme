@@ -4,14 +4,14 @@ import type { ComponentProps } from 'react'
 import type { useTabKeyboard } from './tab-keyboard'
 import { color } from './theme'
 
-export const studentTabs = ['Harita', 'Kampüs Ağı', 'Rezervasyonlar', 'Fırsatlar'] as const
+export const studentTabs = ['Harita', 'Maçlar', 'Rezervasyonlar', 'Fırsatlar'] as const
 export type StudentTab = typeof studentTabs[number]
 
 const tabIcons = {
   Rezervasyonlar: 'calendar',
   Harita: 'map',
   Fırsatlar: 'tag',
-  'Kampüs Ağı': 'users',
+  'Maçlar': 'users',
 } satisfies Record<StudentTab, ComponentProps<typeof Feather>['name']>
 
 export function StudentTabBar({ selected, keyboard, networkUnread, facilityUnread, onSelect }: {
@@ -26,7 +26,7 @@ export function StudentTabBar({ selected, keyboard, networkUnread, facilityUnrea
     <View accessibilityRole="tablist" accessibilityLabel="Öğrenci menüsü" style={styles.nav} {...keyboard.group}>
       {studentTabs.map(label => {
         const active = selected === label
-        const unread = label === 'Kampüs Ağı' ? networkUnread : label === 'Harita' ? facilityUnread : 0
+        const unread = label === 'Maçlar' ? networkUnread : label === 'Harita' ? facilityUnread : 0
         return <Pressable key={label} accessibilityRole="tab" aria-selected={active} {...keyboard.tab(label)}
           accessibilityLabel={unread ? `${label}, ${unread} ${label === 'Harita' ? 'yeni boş saat' : 'okunmamış mesaj'}` : label}
           onPress={() => onSelect(label)} style={({ pressed }) => [styles.tab, pressed && styles.pressed]}>

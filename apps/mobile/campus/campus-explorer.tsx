@@ -379,7 +379,7 @@ export default function CampusExplorer({ active = true, facilityId, bookingLinks
       <View style={styles.header} onLayout={event => setHeaderHeight(Math.round(event.nativeEvent.layout.height))}>
         <View style={styles.titleRow}>
           {(onReturnToListing || !onOpenListings) && <Pressable accessibilityRole="button"
-            accessibilityLabel={onReturnToListing ? 'İlana dön' : 'Zemin Senin’e dön'}
+            accessibilityLabel={onReturnToListing ? 'Maça dön' : 'Zemin Senin’e dön'}
             onPress={onReturnToListing ?? (() => router.canGoBack() ? router.back() : router.replace('/'))}
             style={({ pressed }) => [styles.back, pressed && styles.pressed]}>
             <Feather name="arrow-left" size={20} color={color.ink} aria-hidden />
@@ -413,7 +413,7 @@ export default function CampusExplorer({ active = true, facilityId, bookingLinks
           <MapShortcut icon="list" label={`Tesisler · ${filtered.length}`} text="Tesisler" expanded={panel === 'list'}
             action={() => { Keyboard.dismiss(); setPanel(panel === 'list' ? null : 'list') }} />
           {onOpenBooking && <MapShortcut icon="calendar" label="Boş saat bul" text="Saat ayırt" action={() => onOpenBooking()} />}
-          {onOpenListings && <MapShortcut icon="users" text="Kampüs Ağı" label={teamUnread ? `Kampüs Ağı · ${teamUnread} yeni` : 'Kampüs Ağı'}
+          {onOpenListings && <MapShortcut icon="users" text="Maçlar" label={teamUnread ? `Maçlar · ${teamUnread} yeni mesaj` : 'Maçlar'}
             count={teamUnread} action={onOpenListings} />}
         </View>
         {!panel && notice}
@@ -492,7 +492,7 @@ export default function CampusExplorer({ active = true, facilityId, bookingLinks
                 onPress={() => onOpenFacilityListings(selectedBooking)}>
                 {({ pressed }) => <View style={[styles.secondary, pressed && styles.pressed]}>
                   <Feather name="users" size={16} color={color.onDark} aria-hidden />
-                  <Text style={styles.secondaryText}>Bu tesisteki açık ilanlar</Text>
+                  <Text style={styles.secondaryText}>Bu tesisteki maçlar</Text>
                 </View>}
               </Pressable>}
             </View>

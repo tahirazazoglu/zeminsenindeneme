@@ -28,8 +28,9 @@ export function useBookingFlow({ act, refresh, data, refreshSlotAlerts, clearSlo
     setConfirmation({
       title: listing.facility_name,
       label: `${dateTime(listing.starts_at)} – ${timeLabel(endOfSlot(listing.starts_at))}`,
-      actionLabel: 'Başvuruyu gönder',
-      details: [{ label: 'Test bakiyesinde bloke edilecek', value: money(listing.price) }],
+      actionLabel: listing.approval ? 'İstek gönder' : 'Katıl',
+      // The share is set aside now and paid to the owner at kick-off; it comes back if the match does not happen.
+      details: [{ label: listing.approval ? 'Onaylanmazsan bakiyene geri döner' : 'Maç başlayınca maç sahibine geçer', value: money(listing.price) }],
       run: () => act('apply', { id: listing.id }),
     })
   }
@@ -38,8 +39,8 @@ export function useBookingFlow({ act, refresh, data, refreshSlotAlerts, clearSlo
     setConfirmation({
       title: listing.facility_name,
       label: `${dateTime(listing.starts_at)} – ${timeLabel(endOfSlot(listing.starts_at))}`,
-      actionLabel: 'Başvuruyu geri çek',
-      details: [{ label: 'Test bakiyene iade edilecek', value: money(application.price) }],
+      actionLabel: 'İsteği geri çek',
+      details: [{ label: 'Bakiyene geri döner', value: money(application.price) }],
       run: () => act('withdraw', { id: application.id }),
     })
   }
@@ -49,11 +50,11 @@ export function useBookingFlow({ act, refresh, data, refreshSlotAlerts, clearSlo
     if (!entry) return
     setConfirmation({
       title: entry.student_name,
-      label: accepted ? 'Başvuruyu kabul et' : 'Başvuruyu reddet',
+      label: accepted ? 'Maça kabul et' : 'Katılma isteğini reddet',
       actionLabel: accepted ? 'Kabul et' : 'Reddet',
       details: [accepted
-        ? { label: 'Maç başlayınca sana aktarılacak (hizmet bedeli düşülür)', value: money(entry.price - listingServiceFee) }
-        : { label: 'Oyuncuya iade edilecek', value: money(entry.price) }],
+        ? { label: 'Maç başlayınca sana geçer (5 TL hizmet bedeli düşülür)', value: money(entry.price - listingServiceFee) }
+        : { label: 'Oyuncunun bakiyesine geri döner', value: money(entry.price) }],
       run: () => act('decide', { id, accepted }),
     })
   }

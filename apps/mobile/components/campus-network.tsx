@@ -1,53 +1,34 @@
 import Feather from '@expo/vector-icons/Feather'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import {
-  applicationLabels, dayKey, dayLabel, endOfSlot, maxListingPrice, money, parseMoney, timeLabel,
+  dayKey, dayLabel, endOfSlot, listingServiceFee, maxListingPrice, money, timeLabel,
   preferredSport, studentSports, type Facility, type StudentSport, type Application, type Listing, type Operations, type Reservation, type SupabaseClient,
 } from '@zemin/pilot'
-import { Button, Disclosure, EmptyState, Field, IconButton, SectionTabs } from './student-controls'
+import { BottomSheet } from './bottom-sheet'
+import { Button, EmptyState, Field, SectionTabs } from './student-controls'
 import { listingUrl, shareListing } from './share-listing'
 import { CalendarFeedback, useSlotCalendar } from './slot-calendar'
-import { TeamConversation, TeamInbox } from './team-messages'
+import { TeamConversation } from './team-messages'
 import type { useTeamInbox } from './use-team-inbox'
 import { color, displayFont } from './theme'
 
-const sections = ['Keşfet', 'İlanlarım', 'Başvurularım', 'Mesajlar'] as const
-const sectionTitles = { İlanlarım: 'İlanlar', Başvurularım: 'Başvurular' }
+// A match lives in one place: open matches to join, and the student's own (opened, joined or asked to join).
+const sections = ['Açık maçlar', 'Maçlarım'] as const
 export type NetworkSection = typeof sections[number]
-type ComposerState = Reservation | 'picker' | null
+export type ComposerState = Reservation | 'picker' | null
+type Inbox = ReturnType<typeof useTeamInbox>
+type Icon = ComponentProps<typeof Feather>['name']
 
-type Props = {
-  renderHeader: (filter?: ReactNode) => ReactNode
-  client: SupabaseClient
-  inbox: ReturnType<typeof useTeamInbox>
-  scrollToTop: () => void
-  facilityFilter?: { id: string; name: string }
-  sharedId?: string
-  closeSharedListing: () => void
-  demoMode: boolean
-  facilities: Facility[]
-  preferredSports: StudentSport[]
-  clearFacilityFilter: () => void
-  openWallet: () => void
-  listings: Listing[]
-  applications: Application[]
-  upcoming: Reservation[]
-  now: number
-  balance: number
-  busy: boolean
-  section: NetworkSection
-  setSection: (section: NetworkSection) => void
-  composer: ComposerState
-  setComposer: (state: ComposerState) => void
-  openFacilities: () => void
-  openMap: (facilityId: string) => void
-  apply: (listing: Listing) => void
-  decide: (id: string, accepted: boolean) => void
-  withdraw: (application: Application, listing: Listing) => void
-  publish: (payload: Operations['create_listing']) => Promise<boolean>
-  /** Receives the create-listing action while it is available, so the screen can offer it within thumb reach. */
-  reportCreate: (create: (() => void) | undefined) => void
+/** How the student's own request reads to them, in plain words rather than application states. */
+const requestLabels: Record<Application['status'], string> = {
+  pending: 'Onay bekliyor', accepted: 'Maçtasın', rejected: 'Kabul edilmedi', withdrawn: 'Vazgeçtin',
+  refunded: 'İade edildi', expired: 'Yanıt gelmedi', settled: 'Oynandı',
+}
+/** How a player's request reads to the match owner. */
+const playerLabels: Record<Application['status'], string> = {
+  pending: 'Katılmak istiyor', accepted: 'Maçta', rejected: 'Kabul edilmedi', withdrawn: 'Vazgeçti',
+  refunded: 'İade edildi', expired: 'Yanıt verilmedi', settled: 'Oynadı',
 }
 
 function schedule(startsAt: string) {
@@ -56,6 +37,22 @@ function schedule(startsAt: string) {
 
 function initials(name: string) {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]!.toLocaleUpperCase('tr')).join('')
+}
+
+const isOpen = (item: Listing, now: number) => item.status === 'open' && Date.parse(item.starts_at) > now
+
+function sportOf(facilities: Facility[], listing: Listing) {
+  const facility = facilities.find(item => item.id === listing.facility_id)
+  const sport = facility && preferredSport(facility.sport)
+  return { mapKey: facility?.campus_map_key, sport, label: sport ? studentSports[sport] : facility?.sport.trim() }
+}
+
+function statusFor(item: Listing, request: Application | undefined, waiting: number, now: number) {
+  if (request) return requestLabels[request.status]
+  if (!isOpen(item, now)) return item.status === 'cancelled' ? 'İptal edildi' : 'Bitti'
+  if (item.mine) return waiting ? `${waiting} kişi katılmak istiyor` : `${item.filled}/${item.capacity} oyuncu`
+  const remaining = Math.max(0, item.capacity - item.filled)
+  return remaining ? `${remaining} boş yer` : 'Dolu'
 }
 
 // Who is already on the pitch and how many places are left, as seats rather than a count.
@@ -71,7 +68,298 @@ function Seats({ owner, filled, capacity }: { owner: string; filled: number; cap
   </View>
 }
 
-function ListingShare({ id, facility }: { id: string; facility: string }) {
+function joinLabel(item: Listing) {
+  return item.approval ? 'İstek gönder' : 'Katıl'
+}
+
+type ListProps = {
+  renderHeader: () => ReactNode
+  inbox: Inbox
+  facilityFilter?: { id: string; name: string }
+  sharedId?: string
+  closeSharedListing: () => void
+  facilities: Facility[]
+  preferredSports: StudentSport[]
+  clearFacilityFilter: () => void
+  listings: Listing[]
+  applications: Application[]
+  upcoming: Reservation[]
+  now: number
+  balance: number
+  busy: boolean
+  section: NetworkSection
+  setSection: (section: NetworkSection) => void
+  openMatch: (id: string) => void
+  apply: (listing: Listing) => void
+  /** Starts finding players: the reservation picker or the form, in a sheet over this screen. */
+  findPlayers: () => void
+  scrollToTop: () => void
+  /** Receives the find-players action while it is available, so the screen can offer it within thumb reach. */
+  reportCreate: (create: (() => void) | undefined) => void
+}
+
+export function CampusNetwork({ renderHeader, inbox, facilityFilter, sharedId, closeSharedListing, facilities, preferredSports, clearFacilityFilter, listings, applications, now, balance, busy, section, setSection, openMatch, apply, findPlayers, scrollToTop, reportCreate }: ListProps) {
+  const [selectedSport, setSelectedSport] = useState<string>()
+  const [selectedDay, setSelectedDay] = useState<string>()
+  const facilityId = facilityFilter?.id
+  useEffect(() => { setSelectedSport(undefined); setSelectedDay(undefined) }, [section, facilityId])
+
+  const canCreate = !sharedId
+  const createRef = useRef(findPlayers)
+  createRef.current = findPlayers
+  useEffect(() => {
+    reportCreate(canCreate ? () => createRef.current() : undefined)
+    return () => reportCreate(undefined)
+  }, [canCreate, reportCreate])
+
+  const myRequests = new Map(applications.filter(item => item.mine).map(item => [item.listing, item]))
+  const waiting = new Map<string, number>()
+  for (const item of applications) if (!item.mine && item.status === 'pending') waiting.set(item.listing, (waiting.get(item.listing) ?? 0) + 1)
+  const unreadByListing = new Map<string, number>()
+  for (const thread of inbox.items) {
+    const listing = applications.find(item => item.id === thread.application)?.listing
+    if (listing && thread.unread) unreadByListing.set(listing, (unreadByListing.get(listing) ?? 0) + thread.unread)
+  }
+
+  const mine = section === 'Maçlarım'
+  const visible = listings.filter(item => {
+    if (sharedId) return item.id === sharedId && isOpen(item, now)
+    if (mine) return item.mine || myRequests.has(item.id)
+    return isOpen(item, now) && !item.mine && (!facilityFilter || item.facility_id === facilityFilter.id)
+  })
+  const explore = !mine && !sharedId && !facilityFilter
+  const sportLabel = (item: Listing) => sportOf(facilities, item).label
+  const availableSports = new Set<string>()
+  const availableDays = new Map<string, string>()
+  if (explore) for (const item of visible) {
+    const sport = sportLabel(item)
+    if (sport) availableSports.add(sport)
+    availableDays.set(dayKey(item.starts_at), dayLabel(item.starts_at))
+  }
+  const activeSport = explore && selectedSport && availableSports.has(selectedSport) ? selectedSport : undefined
+  // A day whose last open match disappeared no longer filters anything.
+  const activeDay = explore && selectedDay && availableDays.has(selectedDay) ? selectedDay : undefined
+  const upcomingItems = visible.filter(item => isOpen(item, now)
+    && (!activeSport || sportLabel(item) === activeSport)
+    && (!activeDay || dayKey(item.starts_at) === activeDay))
+  const preferred = (item: Listing) => {
+    const sport = sportOf(facilities, item).sport
+    return sport !== undefined && preferredSports.includes(sport)
+  }
+  if (explore && !activeSport) upcomingItems.sort((a, b) => Number(preferred(b)) - Number(preferred(a)) || Date.parse(a.starts_at) - Date.parse(b.starts_at))
+  const past = mine ? visible.filter(item => !isOpen(item, now)).sort((a, b) => Date.parse(b.starts_at) - Date.parse(a.starts_at)) : []
+
+  function switchSection(next: NetworkSection) {
+    setSection(next)
+    scrollToTop()
+  }
+
+  const clearFilters = () => { setSelectedSport(undefined); setSelectedDay(undefined) }
+  const filterChips = [
+    ...Array.from(availableSports).sort((a, b) => a.localeCompare(b, 'tr')).map(label => ({ kind: 'sport' as const, label, key: label })),
+    ...Array.from(availableDays, ([key, label]) => ({ kind: 'day' as const, label, key })),
+  ]
+  const showFilters = explore && (availableSports.size > 1 || availableDays.size > 1)
+  const emptyLabel = mine ? 'Henüz maçın yok'
+    : facilityFilter ? 'Bu tesiste açık maç yok'
+      : activeSport || activeDay ? 'Bu seçimle açık maç yok' : 'Şu an açık maç yok'
+
+  return <View style={styles.stack}>
+    {renderHeader()}
+    {sharedId ? <View style={styles.subheader}>
+      <Pressable accessibilityRole="button" onPress={closeSharedListing} style={({ pressed }) => [styles.textLink, pressed && styles.pressed]}>
+        <Feather name="arrow-left" size={18} color={color.action} aria-hidden />
+        <Text style={styles.textLinkLabel}>Tüm maçlar</Text>
+      </Pressable>
+    </View> : <SectionTabs items={sections} selected={section} onSelect={switchSection} label="Maç listesi"
+      itemCount={item => item === 'Maçlarım' ? inbox.unread : 0} />}
+    {showFilters && <View accessibilityRole="group" accessibilityLabel="Maç filtreleri" style={styles.chips}>
+      {filterChips.map(({ kind, label, key }) => {
+        const chosen = kind === 'sport' ? activeSport === key : activeDay === key
+        return <Pressable key={kind + key} accessibilityRole="button" aria-pressed={chosen}
+          onPress={() => kind === 'sport' ? setSelectedSport(chosen ? undefined : key) : setSelectedDay(chosen ? undefined : key)}
+          style={({ pressed }) => [styles.chip, chosen && styles.chipActive, pressed && styles.pressed]}>
+          {chosen && <Feather name="check" size={15} color={color.surface} aria-hidden />}
+          <Text style={[styles.chipLabel, chosen && styles.chipLabelActive]}>{label}</Text>
+        </Pressable>
+      })}
+    </View>}
+    {!mine && facilityFilter && <View style={styles.facilityFilter}>
+      <Text style={[styles.title, styles.grow]}>{facilityFilter.name}</Text>
+      <Pressable accessibilityRole="button" accessibilityLabel="Tesis filtresini temizle" onPress={clearFacilityFilter} style={styles.filterClose}>
+        <Feather name="x" size={19} color={color.action} aria-hidden />
+      </Pressable>
+    </View>}
+    {sharedId && upcomingItems.length === 0 && <EmptyState icon="users" title="Bu maç artık açık değil" />}
+    {!sharedId && upcomingItems.length === 0 && past.length === 0 && <EmptyState icon="users" title={emptyLabel}
+      description={mine ? 'Açtığın, katıldığın ve katılmak istediğin maçlar burada toplanır.'
+        : 'Rezervasyonun varsa oyuncu arayarak kendi maçını açabilirsin.'}>
+      {activeSport || activeDay ? <Button label="Filtreleri temizle" secondary onPress={clearFilters} />
+        : facilityFilter ? <Button label="Tüm açık maçlar" secondary onPress={clearFacilityFilter} />
+          : mine ? <Button label="Açık maçlara bak" secondary onPress={() => switchSection('Açık maçlar')} /> : null}
+    </EmptyState>}
+    {upcomingItems.map(item => <MatchCard key={item.id} item={item} request={myRequests.get(item.id)}
+      waiting={waiting.get(item.id) ?? 0} unread={unreadByListing.get(item.id) ?? 0} sport={sportLabel(item)}
+      now={now} balance={balance} busy={busy} open={() => openMatch(item.id)} join={() => apply(item)} />)}
+    {past.length > 0 && <Text accessibilityRole="header" style={styles.historyTitle}>Geçmiş maçlar</Text>}
+    {past.map(item => <MatchCard key={item.id} item={item} request={myRequests.get(item.id)} waiting={0} unread={0}
+      sport={sportLabel(item)} now={now} balance={balance} busy={busy} open={() => openMatch(item.id)} join={() => apply(item)} />)}
+  </View>
+}
+
+function MatchCard({ item, request, waiting, unread, sport, now, balance, busy, open, join }: {
+  item: Listing; request?: Application; waiting: number; unread: number; sport?: string
+  now: number; balance: number; busy: boolean; open: () => void; join: () => void
+}) {
+  const live = isOpen(item, now)
+  const remaining = Math.max(0, item.capacity - item.filled)
+  const canJoin = live && !item.mine && !request && remaining > 0
+  const status = statusFor(item, request, waiting, now)
+  const highlight = request?.status === 'accepted' || (item.mine && waiting > 0)
+  return <View style={[styles.card, !live && styles.cardPast]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={`${item.facility_name}, ${schedule(item.starts_at)}, ${status}`}
+      accessibilityHint="Maç ayrıntılarını açar" onPress={open} style={({ pressed }) => [styles.cardMain, pressed && styles.pressed]}>
+      <View style={styles.cardHead}>
+        <View style={styles.grow}>
+          <Text style={styles.title}>{item.facility_name}</Text>
+          <Text style={styles.muted}>{[sport, schedule(item.starts_at)].filter(Boolean).join(' · ')}</Text>
+        </View>
+        <Text style={[styles.status, highlight && styles.statusStrong, !live && styles.statusPast]}>{status}</Text>
+      </View>
+      {live && item.capacity <= 12 && <Seats owner={item.owner_name} filled={item.filled} capacity={item.capacity} />}
+      <Text numberOfLines={2} style={styles.body}>{item.description}</Text>
+      <View style={styles.cardMeta}>
+        <Text style={styles.amount}>{money(request?.price ?? item.price)} <Text style={styles.muted}>/ kişi</Text></Text>
+        {!item.mine && <Text style={styles.muted}>{item.owner_name}</Text>}
+        {unread > 0 && <Text style={styles.unread}>{unread} yeni mesaj</Text>}
+      </View>
+    </Pressable>
+    {canJoin && <View style={styles.cardAction}>
+      <Button label={joinLabel(item)} disabled={busy || balance < item.price} onPress={join} />
+      {balance < item.price && <Text style={styles.muted}>Test bakiyen yetmiyor.</Text>}
+    </View>}
+  </View>
+}
+
+/** Everything about one match in one place: who is coming, joining, the owner's decisions and the messages. */
+export function MatchSheet({ listing, applications, facilities, client, inbox, demoMode, balance, busy, now, close, apply, withdraw, decide, openMap, openWallet }: {
+  listing?: Listing
+  applications: Application[]
+  facilities: Facility[]
+  client: SupabaseClient
+  inbox: Inbox
+  demoMode: boolean
+  balance: number
+  busy: boolean
+  now: number
+  close: () => void
+  apply: (listing: Listing) => void
+  withdraw: (application: Application, listing: Listing) => void
+  decide: (id: string, accepted: boolean) => void
+  openMap: (facilityId: string) => void
+  openWallet: () => void
+}) {
+  const [conversation, setConversation] = useState<string>()
+  const calendar = useSlotCalendar('team')
+  if (!listing) return <BottomSheet title="Maç" close={close}>
+    <EmptyState icon="users" title="Bu maç artık açık değil" />
+  </BottomSheet>
+
+  const live = isOpen(listing, now)
+  const request = applications.find(item => item.mine && item.listing === listing.id)
+  const players = applications.filter(item => !item.mine && item.listing === listing.id)
+    .sort((a, b) => Number(b.status === 'pending') - Number(a.status === 'pending'))
+  const remaining = Math.max(0, listing.capacity - listing.filled)
+  const { mapKey, label: sport } = sportOf(facilities, listing)
+  const unread = (id: string) => inbox.items.find(item => item.application === id)?.unread ?? 0
+  const canJoin = live && !listing.mine && !request && remaining > 0
+  const inMatch = request?.status === 'accepted'
+  const title = listing.facility_name
+
+  if (conversation) return <BottomSheet title={title} meta={schedule(listing.starts_at)} close={close}>
+    <TeamConversation key={conversation} client={client} application={conversation}
+      close={() => setConversation(undefined)} onRead={inbox.refresh} />
+  </BottomSheet>
+
+  const footer = canJoin ? <View style={styles.footer}>
+    <View style={styles.grow}>
+      <Text style={styles.footerPrice}>{money(listing.price)} <Text style={styles.footerMuted}>/ kişi</Text></Text>
+      <Text style={styles.footerMuted}>{balance < listing.price ? 'Test bakiyen yetmiyor' : listing.approval ? 'Maç sahibi onaylar' : 'Hemen katılırsın'}</Text>
+    </View>
+    {balance < listing.price
+      ? <Pressable accessibilityRole="button" onPress={openWallet} style={({ pressed }) => [styles.footerButton, pressed && styles.pressed]}>
+        <Text style={styles.footerButtonText}>Cüzdanı aç</Text>
+      </Pressable>
+      : <Pressable accessibilityRole="button" disabled={busy} onPress={() => apply(listing)}
+        style={({ pressed }) => [styles.footerButton, busy && styles.disabled, pressed && styles.pressed]}>
+        <Text style={styles.footerButtonText}>{joinLabel(listing)}</Text>
+      </Pressable>}
+  </View> : undefined
+
+  return <BottomSheet title={title} meta={[sport, schedule(listing.starts_at)].filter(Boolean).join(' · ')}
+    label={`${title} maçı`} close={close} busy={busy} footer={footer}>
+    <View style={[styles.statusBox, (inMatch || (listing.mine && players.some(item => item.status === 'pending'))) && styles.statusBoxStrong]}>
+      <Text style={styles.statusBoxText}>{statusFor(listing, request, players.filter(item => item.status === 'pending').length, now)}</Text>
+      <Text style={styles.muted}>{listing.mine ? 'Bu maçı sen açtın.'
+        : request?.status === 'pending' ? 'Maç sahibi isteğini onaylayınca maçtasın. Onaylanmazsa ücretin iade edilir.'
+          : inMatch ? 'Ücretin maç başlayınca maç sahibine geçer.'
+            : listing.approval ? 'Maç sahibi katılmak isteyenleri kendisi onaylıyor.' : 'Boş yer varsa hemen katılırsın.'}</Text>
+    </View>
+    <Text style={styles.body}>{listing.description}</Text>
+    <View style={styles.detailRow}>
+      <Seats owner={listing.owner_name} filled={listing.filled} capacity={listing.capacity} />
+      <Text style={styles.muted}>{listing.mine ? 'Sen' : listing.owner_name} · {listing.filled}/{listing.capacity} oyuncu</Text>
+    </View>
+    <View style={styles.tools}>
+      {mapKey && <Tool icon="map-pin" label="Konum" action={() => openMap(mapKey)} />}
+      {live && (!demoMode || !listing.mine) && <ShareTool id={listing.id} />}
+      {live && (inMatch || listing.mine) && <Tool icon="calendar" label="Takvime ekle" disabled={!!calendar.pending}
+        action={() => void calendar.exportSlot(listing, !!mapKey)} />}
+    </View>
+    <CalendarFeedback id={listing.id} feedback={calendar.feedback} />
+    {request && live && (request.status === 'pending' || request.status === 'accepted') && <View style={styles.section}>
+      <Text accessibilityRole="header" style={styles.sectionTitle}>Maç sahibiyle</Text>
+      <PersonRow name={listing.owner_name} note={unread(request.id) ? `${unread(request.id)} yeni mesaj` : 'Buluşma yerini ve saatini konuşun'}>
+        <Button label="Yaz" secondary onPress={() => setConversation(request.id)} />
+      </PersonRow>
+      {request.status === 'pending' && <Button label="İsteği geri çek" secondary disabled={busy} onPress={() => withdraw(request, listing)} />}
+    </View>}
+    {listing.mine && <View style={styles.section}>
+      <Text accessibilityRole="header" style={styles.sectionTitle}>Oyuncular</Text>
+      {players.length === 0 && <Text style={styles.muted}>Henüz katılan yok. Maçı paylaşarak daha çok kişiye ulaşabilirsin.</Text>}
+      {players.map(player => <PersonRow key={player.id} name={player.student_name}
+        note={[playerLabels[player.status], unread(player.id) ? `${unread(player.id)} yeni mesaj` : ''].filter(Boolean).join(' · ')}>
+        {live && player.status === 'pending' && <>
+          <Button label="Kabul et" disabled={busy || remaining === 0} onPress={() => decide(player.id, true)} />
+          <Button label="Reddet" secondary disabled={busy} onPress={() => decide(player.id, false)} />
+        </>}
+        {live && (player.status === 'pending' || player.status === 'accepted') &&
+          <Button label="Yaz" secondary onPress={() => setConversation(player.id)} />}
+      </PersonRow>)}
+    </View>}
+  </BottomSheet>
+}
+
+function PersonRow({ name, note, children }: { name: string; note: string; children?: ReactNode }) {
+  return <View style={styles.person}>
+    <View style={[styles.seat, styles.ownerSeat]}><Text style={styles.ownerInitials}>{initials(name)}</Text></View>
+    <View style={styles.grow}>
+      <Text style={styles.personName}>{name}</Text>
+      {!!note && <Text style={styles.muted}>{note}</Text>}
+    </View>
+    <View style={styles.personActions}>{children}</View>
+  </View>
+}
+
+function Tool({ icon, label, action, disabled }: { icon: Icon; label: string; action: () => void; disabled?: boolean }) {
+  return <Pressable accessibilityRole="button" disabled={disabled} onPress={action}
+    style={({ pressed }) => [styles.tool, disabled && styles.disabled, pressed && styles.pressed]}>
+    <Feather name={icon} size={17} color={color.action} aria-hidden />
+    <Text style={styles.toolText}>{label}</Text>
+  </Pressable>
+}
+
+function ShareTool({ id }: { id: string }) {
   const sharing = useRef(false)
   const [status, setStatus] = useState<'copied' | 'error' | { url: string }>()
 
@@ -92,155 +380,69 @@ function ListingShare({ id, facility }: { id: string; facility: string }) {
   }
 
   return <>
-    <IconButton icon="share-2" label={`${facility} ilanını paylaş`} onPress={() => void share()} />
+    <Tool icon="share-2" label="Paylaş" action={() => void share()} />
     {status === 'copied' && <Text style={styles.shareFeedback} role="status" accessibilityLiveRegion="polite">Bağlantı kopyalandı.</Text>}
     {status === 'error' && <Text style={[styles.shareFeedback, styles.error]} role="alert">Bağlantı paylaşılamadı. Tekrar dene.</Text>}
     {typeof status === 'object' && <View style={styles.shareFeedback}>
       <Text style={styles.muted} role="status" accessibilityLiveRegion="polite">Bağlantıyı seçip kopyala.</Text>
-      <TextInput accessibilityLabel="İlan bağlantısı" editable={false} selectTextOnFocus value={status.url} style={styles.shareLink} />
+      <TextInput accessibilityLabel="Maç bağlantısı" editable={false} selectTextOnFocus value={status.url} style={styles.shareLink} />
     </View>}
   </>
 }
 
-function ListingComposer({ reservation, busy, close, publish }: {
-  reservation: Reservation
+/**
+ * Finding players for one of the student's bookings, over whatever screen they are on: pick the booking
+ * if there are several, fill in the form, and see the match go live without leaving.
+ */
+export function FindPlayersSheet({ composer, setComposer, eligible, searching, busy, error, publish, bookHour, showMatch }: {
+  composer: Exclude<ComposerState, null>
+  setComposer: (state: ComposerState) => void
+  eligible: Reservation[]
+  // Upcoming bookings that already have a match looking for players.
+  searching: Reservation[]
   busy: boolean
-  close: () => void
-  publish: Props['publish']
+  // A failed publish, shown in the form.
+  error: string
+  publish: (payload: Operations['create_listing']) => Promise<boolean>
+  // Opens hour booking when there is no booking to find players for yet.
+  bookHour: () => void
+  // Opens the match of one of the student's bookings.
+  showMatch: (reservationId: string) => void
 }) {
-  const [places, setPlaces] = useState('1')
-  const [fee, setFee] = useState('50')
-  const [description, setDescription] = useState('')
-  const [error, setError] = useState('')
-
-  async function submit() {
-    const price = parseMoney(fee)
-    const capacity = Number(places)
-    if (price === null || price < 500 || price > 10000000 || !Number.isInteger(capacity)
-      || capacity < 1 || capacity > 30 || !description.trim() || description.trim().length > 300) {
-      setError('1–30 oyuncu, 5–100.000 TL katılım tutarı ve en fazla 300 karakter açıklama gir.')
-      return
-    }
-    if (price > maxListingPrice(reservation.price, capacity)) {
-      setError(`${capacity} oyuncu için kişi başı en fazla ${money(maxListingPrice(reservation.price, capacity))} isteyebilirsin.`)
-      return
-    }
-    setError('')
-    await publish({ id: reservation.id, capacity, price, description: description.trim() })
-  }
-
-  return <View style={styles.stack}>
-    <Text accessibilityRole="header" style={styles.heading}>Yeni ilan</Text>
-    <View style={styles.reservationContext}>
-      <Text style={styles.contextTitle}>{reservation.facility_name}</Text>
-      <Text style={styles.contextMeta}>{schedule(reservation.starts_at)}</Text>
+  const [published, setPublished] = useState<string>()
+  const close = () => setComposer(null)
+  if (published) return <BottomSheet title="Maçın yayında" close={close}>
+    <View style={[styles.statusBox, styles.statusBoxStrong]} role="status">
+      <Text style={styles.statusBoxText}>Oyuncular artık maçını Açık maçlar'da görebilir.</Text>
+      <Text style={styles.muted}>Katılan olunca maçın sayfasında görürsün; oradan mesaj yazabilir, bağlantıyı arkadaşlarına gönderebilirsin.</Text>
     </View>
-    <View style={styles.stack}>
-      <Field label="Aranan oyuncu sayısı" value={places} change={setPlaces} mode="numeric" />
-      <Field label="Kişi başı katılım (TL)" value={fee} change={setFee} mode="decimal" />
-      <Field label="İlan açıklaması" value={description} change={setDescription} multiline maxLength={300} />
-      <Text style={styles.muted}>5 TL test hizmet bedeli dahil.{Number.isInteger(Number(places)) && Number(places) >= 1 && Number(places) <= 30
-        ? ` Kişi başı en fazla ${money(maxListingPrice(reservation.price, Number(places)))}: oyuncular saha ücretini paylaşır, kâr bırakmaz.` : ''}</Text>
-      {error !== '' && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
-      <View style={styles.actions}>
-        <Button label="İlanı yayımla" disabled={busy} onPress={() => void submit()} />
-        <Button label="Vazgeç" secondary disabled={busy} onPress={close} />
+    <View style={styles.actions}>
+      <Button label="Maçı gör" onPress={() => { close(); showMatch(published) }} />
+      <Button label="Tamam" secondary onPress={close} />
+    </View>
+  </BottomSheet>
+
+  if (composer === 'picker') return <BottomSheet title="Oyuncu bul" meta={eligible.length > 1 ? 'Hangi rezervasyonun için?' : undefined} close={close}>
+    {eligible.length === 0 && searching.length > 0 ? <View style={styles.stack}>
+      <View style={styles.statusBox}>
+        <Text style={styles.statusBoxText}>{searching.length === 1 ? 'Rezervasyonun için zaten oyuncu arıyorsun' : 'Rezervasyonların için zaten oyuncu arıyorsun'}</Text>
+        <Text style={styles.muted}>Katılanları ve mesajları maçın sayfasında görürsün. Yeni bir maç için başka bir saat ayırtabilirsin.</Text>
       </View>
-    </View>
-  </View>
-}
-
-export function CampusNetwork({ renderHeader, client, inbox, scrollToTop, facilityFilter, sharedId, closeSharedListing, demoMode, facilities, preferredSports, clearFacilityFilter, openWallet, listings, applications, upcoming, now, balance, busy, section, setSection, composer, setComposer, openFacilities, openMap, apply, decide, withdraw, publish, reportCreate }: Props) {
-  const [conversation, setConversation] = useState<string>()
-  const [showSports, setShowSports] = useState(false)
-  const [selectedSport, setSelectedSport] = useState<string>()
-  const [selectedDay, setSelectedDay] = useState<string>()
-  const calendar = useSlotCalendar('team')
-  const facilityId = facilityFilter?.id
-  useEffect(() => { setSelectedSport(undefined); setSelectedDay(undefined) }, [section, facilityId])
-  function openConversation(id: string) {
-    setConversation(id)
-    scrollToTop()
-  }
-
-  function switchSection(next: NetworkSection) {
-    setConversation(undefined)
-    setSection(next)
-    scrollToTop()
-    if (next === 'Mesajlar') void inbox.refresh()
-  }
-
-  const eligible = upcoming.filter(item => !item.listing_id)
-  const requestsByListing = new Map<string, Application[]>()
-  const myRequests = new Map<string, Application>()
-  for (const request of applications) {
-    if (request.mine) myRequests.set(request.listing, request)
-    else {
-      const group = requestsByListing.get(request.listing)
-      if (group) group.push(request)
-      else requestsByListing.set(request.listing, [request])
-    }
-  }
-
-  const open = (item: Listing) => item.status === 'open' && Date.parse(item.starts_at) > now
-  const visible = listings.filter(item => {
-    if (sharedId) return item.id === sharedId && open(item)
-    if (section === 'İlanlarım') return item.mine
-    if (section === 'Başvurularım') return myRequests.has(item.id)
-    return open(item) && !item.mine && !myRequests.has(item.id) && (!facilityFilter || item.facility_id === facilityFilter.id)
-  })
-  const facilitiesById = new Map(facilities.map(facility => {
-    const sport = preferredSport(facility.sport)
-    return [facility.id, { mapKey: facility.campus_map_key, sport, label: sport ? studentSports[sport] : facility.sport.trim() }]
-  }))
-  const sportLabel = (listing: Listing) => facilitiesById.get(listing.facility_id)?.label
-  const explore = section === 'Keşfet' && !sharedId && !facilityFilter
-  const activeSport = explore ? selectedSport : undefined
-  const availableDays = new Map<string, string>()
-  if (explore) for (const item of visible) {
-    if (open(item)) availableDays.set(dayKey(item.starts_at), dayLabel(item.starts_at))
-  }
-  // A day whose last open listing disappeared (e.g. after applying) no longer filters anything.
-  const activeDay = explore && selectedDay && availableDays.has(selectedDay) ? selectedDay : undefined
-  const active = visible.filter(item => open(item)
-    && (!activeSport || sportLabel(item) === activeSport)
-    && (!activeDay || dayKey(item.starts_at) === activeDay))
-  const availableSports = new Set<string>()
-  if (explore) for (const item of visible) {
-    const sport = sportLabel(item)
-    if (sport) availableSports.add(sport)
-  }
-  if (activeSport) availableSports.add(activeSport)
-  const showSportFilter = explore && (availableSports.size > 1 || !!activeSport)
-  // The dashboard supplies chronological order. Put past decisions at the end.
-  const matches = (listing: Listing) => {
-    const sport = facilitiesById.get(listing.facility_id)?.sport
-    return sport !== undefined && preferredSports.includes(sport)
-  }
-  const personalized = explore && !activeSport && active.some(matches)
-  if (personalized) active.sort((a, b) => Number(matches(b)) - Number(matches(a)) || Date.parse(a.starts_at) - Date.parse(b.starts_at))
-  const ordered = [...active, ...visible.filter(item => !open(item))]
-  const firstPast = active.length
-
-  // Hooks stay above the early returns below: the composer and conversation views return before the list.
-  const startListing = () => setComposer(eligible.length === 1 ? eligible[0] : 'picker')
-  const showCreate = section !== 'Başvurularım' && (visible.length > 0 || (section === 'Keşfet' && !!facilityFilter))
-  const startRef = useRef(startListing)
-  startRef.current = startListing
-  const canCreate = !sharedId && showCreate && !composer && !conversation && section !== 'Mesajlar'
-  useEffect(() => {
-    reportCreate(canCreate ? () => startRef.current() : undefined)
-    return () => reportCreate(undefined)
-  }, [canCreate, reportCreate])
-
-  if (composer === 'picker') return <View style={styles.stack}>
-    {renderHeader()}
-    <View style={styles.subheader}>
-      <IconButton label="Geri dön" icon="arrow-left" onPress={() => setComposer(null)} />
-      <Text accessibilityRole="header" style={styles.heading}>Rezervasyon seç</Text>
-    </View>
-    {eligible.length === 0 ? <EmptyState icon="calendar" title="İlana uygun rezervasyon yok">
-      <Button label="Tesisleri gör" onPress={openFacilities} />
+      <View style={styles.pickerList}>
+        {searching.map(reservation => <Pressable key={reservation.id} accessibilityRole="button"
+          accessibilityLabel={`${reservation.facility_name}, ${schedule(reservation.starts_at)}, maçı gör`}
+          onPress={() => { close(); showMatch(reservation.id) }} style={({ pressed }) => [styles.pickerRow, pressed && styles.pressed]}>
+          <View style={styles.grow}>
+            <Text style={styles.title}>{reservation.facility_name}</Text>
+            <Text style={styles.muted}>{schedule(reservation.starts_at)} · Oyuncu arıyorsun</Text>
+          </View>
+          <Text style={styles.textLinkLabel}>Maçı gör</Text>
+        </Pressable>)}
+      </View>
+      <Button label="Başka saat ayırt" secondary onPress={() => { close(); bookHour() }} />
+    </View> : eligible.length === 0 ? <EmptyState icon="calendar" title="Önce bir saat ayırt"
+      description="Oyuncu aramak için yaklaşan bir rezervasyonun olmalı. Saati ayırttıktan sonra buradan devam edebilirsin.">
+      <Button label="Saat ayırt" onPress={() => { close(); bookHour() }} />
     </EmptyState> : <View style={styles.pickerList}>
       {eligible.map(reservation => <Pressable key={reservation.id} accessibilityRole="button"
         accessibilityLabel={`${reservation.facility_name}, ${schedule(reservation.starts_at)}`}
@@ -252,213 +454,224 @@ export function CampusNetwork({ renderHeader, client, inbox, scrollToTop, facili
         <Feather name="chevron-right" color={color.action} size={20} accessible={false} />
       </Pressable>)}
     </View>}
+  </BottomSheet>
+
+  return <ListingComposer key={composer.id} reservation={composer} busy={busy} error={error} close={close}
+    back={eligible.length > 1 ? () => setComposer('picker') : undefined}
+    publish={async payload => {
+      const ok = await publish(payload)
+      if (ok) setPublished(composer.id)
+      return ok
+    }} />
+}
+
+const noteChoices = ['Her seviyeye açık', 'Keyif maçı', 'Rekabetçi', 'Top bende', 'Kaleci lazım', 'Krampon gerekmez']
+type PriceMode = 'equal' | 'court'
+
+/**
+ * The form for finding players, kept to choices instead of typing: how many, how the court fee is shared
+ * (with the amounts each side pays spelled out), a note from ready phrases, and who may join.
+ */
+function ListingComposer({ reservation, busy, error, close, back, publish }: {
+  reservation: Reservation
+  busy: boolean
+  error: string
+  close: () => void
+  back?: () => void
+  publish: (payload: Operations['create_listing']) => Promise<boolean>
+}) {
+  const [count, setCount] = useState(1)
+  const [priceMode, setPriceMode] = useState<PriceMode>('equal')
+  const [notes, setNotes] = useState<string[]>([noteChoices[0]!])
+  const [extra, setExtra] = useState('')
+  const [approval, setApproval] = useState(false)
+  const maxPrice = maxListingPrice(reservation.price, count)
+  // Equal: everyone on the pitch, the owner included, pays the same court share; players add the service fee.
+  const equal = Math.min(maxPrice, Math.ceil(reservation.price / (count + 1) / 100) * 100 + listingServiceFee)
+  const price = priceMode === 'equal' ? equal : maxPrice
+  const returned = Math.max(0, (price - listingServiceFee) * count)
+  const ownShare = Math.max(0, reservation.price - returned)
+  const description = [notes.join(' · '), extra.trim()].filter(Boolean).join('. ').slice(0, 300)
+
+  function toggleNote(note: string) {
+    setNotes(current => current.includes(note) ? current.filter(item => item !== note) : [...current, note])
+  }
+
+  const footer = <View style={styles.footer}>
+    <View style={styles.grow}>
+      <Text style={styles.footerPrice}>{money(price)} <Text style={styles.footerMuted}>/ oyuncu</Text></Text>
+      <Text style={styles.footerMuted}>{count} oyuncu · {approval ? 'sen onaylarsın' : 'hemen katılırlar'}</Text>
+    </View>
+    <Pressable accessibilityRole="button" disabled={busy || !description}
+      onPress={() => void publish({ id: reservation.id, capacity: count, price, description, approval })}
+      style={({ pressed }) => [styles.footerButton, (busy || !description) && styles.disabled, pressed && styles.pressed]}>
+      <Text style={styles.footerButtonText}>{busy ? 'Yayımlanıyor…' : 'Maçı yayımla'}</Text>
+    </Pressable>
   </View>
 
-  if (composer) return <View style={styles.stack}>
-    {renderHeader()}
-    <ListingComposer key={composer.id} reservation={composer} busy={busy}
-      close={() => setComposer(null)} publish={async payload => {
-        const ok = await publish(payload)
-        if (ok) {
-          setSection('İlanlarım')
-          setComposer(null)
-        }
-        return ok
-      }} />
-  </View>
-
-  if (conversation) return <View style={styles.stack}>
-    {renderHeader()}
-    <TeamConversation key={conversation} client={client} application={conversation}
-      close={() => { setConversation(undefined); scrollToTop() }} onRead={inbox.refresh} />
-  </View>
-
-  const networkTabs = <SectionTabs items={sections} selected={section} onSelect={switchSection} label="Takım ilanları görünümü"
-    titles={sectionTitles} itemCount={item => item === 'Mesajlar' ? inbox.unread : 0} />
-  if (section === 'Mesajlar') return <View style={styles.stack}>
-    {renderHeader()}
-    {networkTabs}
-    <TeamInbox inbox={inbox} open={openConversation} />
-  </View>
-
-  const emptyLabel = section === 'Keşfet' ? (facilityFilter ? 'Bu tesiste açık ilan yok'
-    : activeSport && activeDay ? 'Bu spor ve gün için açık ilan yok'
-      : activeSport ? 'Bu spor dalında açık ilan yok'
-        : activeDay ? 'Bu gün için açık ilan yok' : 'Açık ilan yok')
-    : section === 'İlanlarım' ? 'Henüz ilan açmadın' : 'Henüz başvurun yok'
-  const sportToggle = showSportFilter || availableDays.size > 1 ? <IconButton icon="filter" label="Spor ve gün filtresi"
-    tinted={showSports || !!activeSport || !!activeDay} expanded={showSports} onPress={() => setShowSports(current => !current)} /> : undefined
-
-  return <View style={styles.stack}>
-    {renderHeader(sportToggle)}
-    {sharedId ? <View style={styles.subheader}>
-      <IconButton label="Tüm ilanlara dön" icon="arrow-left" onPress={closeSharedListing} />
-      <Text accessibilityRole="header" style={styles.heading}>Takım ilanı</Text>
-    </View> : networkTabs}
-    {sportToggle && showSports && <View accessibilityRole="group" accessibilityLabel="İlan filtreleri" style={styles.sportFilters}>
-      {[
-        ...(showSportFilter ? [{ kind: 'sport' as const, label: 'Tüm sporlar', key: undefined }] : []),
-        ...Array.from(availableSports).sort((a, b) => a.localeCompare(b, 'tr')).map(label => ({ kind: 'sport' as const, label, key: undefined })),
-        ...Array.from(availableDays, ([key, label]) => ({ kind: 'day' as const, label, key })),
-      ].map(({ kind, label, key }) => {
-        const isDay = kind === 'day'
-        const chosen = isDay ? key === activeDay : label === (activeSport ?? 'Tüm sporlar')
-        return <Pressable key={(isDay ? 'day-' : 'sport-') + label} accessibilityRole="button" aria-pressed={chosen}
-          onPress={() => isDay ? setSelectedDay(chosen ? undefined : key) : setSelectedSport(label === 'Tüm sporlar' ? undefined : label)}
-          style={({ pressed }) => [styles.sportChip, chosen && styles.sportChipActive, pressed && styles.pressed]}>
-          {chosen && <Feather name="check" size={15} color={color.action} aria-hidden />}
-          <Text style={styles.sportLabel}>{label}</Text>
-        </Pressable>
-      })}
-      {activeSport || activeDay ? <Pressable accessibilityRole="button" onPress={() => { setSelectedSport(undefined); setSelectedDay(undefined) }}
-        style={({ pressed }) => [styles.sportChip, pressed && styles.pressed]}>
-        <Text style={styles.sportLabel}>Filtreyi temizle</Text>
-      </Pressable> : null}
-    </View>}
-    {(activeSport || activeDay) && !showSports && <Pressable accessibilityRole="button" accessibilityLabel="İlan filtrelerini temizle"
-      onPress={() => { setSelectedSport(undefined); setSelectedDay(undefined) }}
-      style={({ pressed }) => [styles.sportChip, styles.sportChipActive, styles.appliedSport, pressed && styles.pressed]}>
-      <Text style={styles.sportLabel}>{[activeSport, activeDay && (availableDays.get(activeDay) ?? activeDay)].filter(Boolean).join(' · ')}</Text>
-      <Feather name="x" size={16} color={color.action} aria-hidden />
+  return <BottomSheet title="Oyuncu bul" meta={`${reservation.facility_name} · ${schedule(reservation.starts_at)}`}
+    close={close} busy={busy} footer={footer}>
+    {error !== '' && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
+    {back && <Pressable accessibilityRole="button" onPress={back} style={({ pressed }) => [styles.textLink, pressed && styles.pressed]}>
+      <Feather name="arrow-left" size={18} color={color.action} aria-hidden />
+      <Text style={styles.textLinkLabel}>Başka rezervasyon seç</Text>
     </Pressable>}
-    {section === 'Keşfet' && facilityFilter && <View style={styles.facilityFilter}>
-      <View style={styles.grow}>
-        <Text style={styles.title}>{facilityFilter.name}</Text>
+
+    <View style={styles.formBlock}>
+      <Text accessibilityRole="header" style={styles.formLabel}>Kaç oyuncu arıyorsun?</Text>
+      <View style={styles.stepperRow}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Bir oyuncu azalt" disabled={count <= 1}
+          onPress={() => setCount(value => Math.max(1, value - 1))}
+          style={({ pressed }) => [styles.stepButton, count <= 1 && styles.disabled, pressed && styles.pressed]}>
+          <Feather name="minus" size={22} color={color.ink} aria-hidden />
+        </Pressable>
+        <Text accessibilityRole="text" accessibilityLiveRegion="polite" aria-label={`${count} oyuncu`} style={styles.stepValue}>{count}</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel="Bir oyuncu ekle" disabled={count >= 30}
+          onPress={() => setCount(value => Math.min(30, value + 1))}
+          style={({ pressed }) => [styles.stepButton, count >= 30 && styles.disabled, pressed && styles.pressed]}>
+          <Feather name="plus" size={22} color={color.ink} aria-hidden />
+        </Pressable>
       </View>
-      <Pressable accessibilityRole="button" accessibilityLabel="Tesis filtresini temizle" onPress={clearFacilityFilter} style={styles.filterClose}>
-        <Feather name="x" size={19} color={color.action} aria-hidden />
-      </Pressable>
-    </View>}
-    {sharedId && ordered.length === 0 && <EmptyState icon="users" title="Bu ilan artık açık değil" />}
-    {!sharedId && ordered.length === 0 && <View style={styles.empty}>
-      <View style={styles.subheader}>
-        <Feather name={section === 'Başvurularım' ? 'file-text' : 'users'} size={19} color={color.muted} aria-hidden />
-        <Text accessibilityRole="header" style={styles.emptyTitle}>{emptyLabel}</Text>
+      {count <= 12 && <Seats owner="Sen" filled={0} capacity={count} />}
+    </View>
+
+    <View style={styles.formBlock}>
+      <Text accessibilityRole="header" style={styles.formLabel}>Saha ücreti nasıl paylaşılsın?</Text>
+      <View accessibilityRole="radiogroup" accessibilityLabel="Ücret paylaşımı" style={styles.options}>
+        <Option title="Eşit paylaşalım" detail={`Herkes saha ücretinden eşit pay öder. Oyuncu başı ${money(equal)}.`}
+          selected={priceMode === 'equal'} choose={() => setPriceMode('equal')} />
+        <Option title="Sahayı oyuncular karşılasın" detail={`Sen saha ücreti ödemezsin. Oyuncu başı ${money(maxPrice)}.`}
+          selected={priceMode === 'court'} choose={() => setPriceMode('court')} />
       </View>
-      {activeSport || activeDay ? <Pressable accessibilityRole="button" onPress={() => { setSelectedSport(undefined); setSelectedDay(undefined) }}
-        style={({ pressed }) => [styles.sportChip, pressed && styles.pressed]}>
-        <Text style={styles.sportLabel}>Filtreleri temizle</Text>
-      </Pressable> : section === 'Keşfet' && facilityFilter
-        ? <Button label="Tüm ilanları gör" secondary onPress={clearFacilityFilter} />
-        : section === 'Başvurularım'
-          ? <Button label="Açık ilanları gör" secondary onPress={() => switchSection('Keşfet')} />
-          : eligible.length > 0
-            ? <Button label="İlan aç" onPress={startListing} disabled={busy} />
-            : <Button label="Tesisleri gör" secondary onPress={openFacilities} />}
-    </View>}
-    {ordered.map((item, index) => {
-      const request = myRequests.get(item.id)
-      const incoming = requestsByListing.get(item.id) ?? []
-      const isOpen = open(item)
-      const remaining = Math.max(0, item.capacity - item.filled)
-      const mapKey = facilitiesById.get(item.facility_id)?.mapKey
-      const canAddToCalendar = isOpen && request?.status === 'accepted'
-      return <View key={item.id} style={styles.listingGroup}>
-        {index === firstPast && <Text accessibilityRole="header" style={styles.historyTitle}>
-          {section === 'İlanlarım' ? 'Geçmiş ilanlar' : 'Geçmiş etkinlikler'}
-        </Text>}
-        <View style={styles.listing}>
-          <View style={styles.listingHead}>
-            <View style={styles.grow}>
-              <Text accessibilityRole="header" style={styles.title}>{item.facility_name}</Text>
-              <Text style={styles.muted}>{schedule(item.starts_at)}</Text>
-            </View>
-            <Text style={[styles.listingStatus, !isOpen && styles.closedStatus]}>{request ? applicationLabels[request.status]
-              : isOpen ? item.mine ? `${item.filled}/${item.capacity} dolu` : remaining ? `${remaining} boş yer` : 'Dolu'
-                : item.status === 'cancelled' ? 'İptal edildi' : 'Kapalı'}</Text>
-          </View>
-          <Text style={styles.body}>{item.description}</Text>
-          {isOpen && item.capacity <= 12 && <Seats owner={item.owner_name} filled={item.filled} capacity={item.capacity} />}
-          <View style={styles.listingFoot}>
-            <View style={styles.grow}>
-              {!item.mine && <Text style={styles.muted}>{item.owner_name}</Text>}
-              <Text style={styles.amount}>{money(request?.price ?? item.price)} <Text style={styles.muted}>/ kişi</Text></Text>
-            </View>
-            {!item.mine && !request && isOpen && remaining > 0 && <Button label="Başvur"
-              disabled={busy || balance < item.price} onPress={() => apply(item)} />}
-            {!item.mine && !request && isOpen && remaining === 0 && <Button label="Dolu" disabled onPress={() => {}} />}
-            {mapKey && <IconButton icon="map-pin" label={`${item.facility_name} haritada gör`} onPress={() => openMap(mapKey)} />}
-            {canAddToCalendar && <IconButton icon="calendar" label="Takım etkinliğini takvime ekle"
-              disabled={!!calendar.pending} busy={calendar.pending === item.id}
-              onPress={() => void calendar.exportSlot(item, !!mapKey)} />}
-            {isOpen && (!demoMode || !item.mine) && <ListingShare id={item.id} facility={item.facility_name} />}
-          </View>
-          {canAddToCalendar && <CalendarFeedback id={item.id} feedback={calendar.feedback} />}
-          {!item.mine && !request && isOpen && remaining > 0 && balance < item.price && (
-            <View style={styles.actions}>
-              <Text style={styles.error}>Yetersiz test bakiyesi.</Text>
-              <Button label="Cüzdanı aç" secondary onPress={openWallet} />
-            </View>
-          )}
-          {request && isOpen && (request.status === 'pending' || request.status === 'accepted') && <View style={styles.actions}>
-            <Button label="Hazır mesaj" secondary onPress={() => openConversation(request.id)} />
-            {request.status === 'pending' && <Button label="Başvuruyu geri çek" secondary disabled={busy}
-              onPress={() => withdraw(request, item)} />}
-          </View>}
-          {item.mine && incoming.length > 0 && <Disclosure label={`Başvurular · ${incoming.length}`}>
-            {[...incoming.filter(entry => entry.status === 'pending'), ...incoming.filter(entry => entry.status !== 'pending')].map(entry =>
-              <View key={entry.id} style={styles.request}>
-                <View style={styles.requestLabel}>
-                  <Text style={styles.body}>{entry.student_name}</Text>
-                  <Text style={styles.muted}>{applicationLabels[entry.status]}</Text>
-                </View>
-                {isOpen && (entry.status === 'pending' || entry.status === 'accepted') && <View style={styles.actions}>
-                  {entry.status === 'pending' && <>
-                    <Button label="Kabul et" disabled={busy || remaining === 0} onPress={() => decide(entry.id, true)} />
-                    <Button label="Reddet" secondary disabled={busy} onPress={() => decide(entry.id, false)} />
-                  </>}
-                  <Button label="Hazır mesaj" secondary onPress={() => openConversation(entry.id)} />
-                </View>}
-              </View>)}
-          </Disclosure>}
-        </View>
+      <View style={styles.receipt}>
+        <ReceiptRow label="Saha ücreti" value={money(reservation.price)} />
+        <ReceiptRow label={`${count} oyuncudan sana döner`} value={money(returned)} />
+        <ReceiptRow label="Senin payın" value={money(ownShare)} strong />
+        <Text style={styles.muted}>Her oyuncunun ücretine 5 TL test hizmet bedeli dahil. Ücretler maç başlayınca aktarılır.</Text>
       </View>
-    })}
+    </View>
+
+    <View style={styles.formBlock}>
+      <Text accessibilityRole="header" style={styles.formLabel}>Maçı anlat</Text>
+      <View accessibilityRole="group" accessibilityLabel="Hazır notlar" style={styles.chips}>
+        {noteChoices.map(note => {
+          const chosen = notes.includes(note)
+          return <Pressable key={note} accessibilityRole="checkbox" aria-checked={chosen} onPress={() => toggleNote(note)}
+            style={({ pressed }) => [styles.chip, chosen && styles.chipActive, pressed && styles.pressed]}>
+            {chosen && <Feather name="check" size={15} color={color.surface} aria-hidden />}
+            <Text style={[styles.chipLabel, chosen && styles.chipLabelActive]}>{note}</Text>
+          </Pressable>
+        })}
+      </View>
+      <Field label="Eklemek istediğin (isteğe bağlı)" value={extra} change={setExtra} multiline maxLength={200} />
+      {!description && <Text style={styles.muted}>En az bir not seç ya da kısaca yaz.</Text>}
+    </View>
+
+    <View style={styles.formBlock}>
+      <Text accessibilityRole="header" style={styles.formLabel}>Kimler katılabilir?</Text>
+      <View accessibilityRole="radiogroup" accessibilityLabel="Katılım" style={styles.options}>
+        <Option title="Herkes hemen katılsın" detail="Boş yer oldukça katılan doğrudan maça girer."
+          selected={!approval} choose={() => setApproval(false)} />
+        <Option title="Ben onaylayayım" detail="Katılmak isteyenler senin onayını bekler."
+          selected={approval} choose={() => setApproval(true)} />
+      </View>
+    </View>
+  </BottomSheet>
+}
+
+function Option({ title, detail, selected, choose }: { title: string; detail: string; selected: boolean; choose: () => void }) {
+  return <Pressable accessibilityRole="radio" aria-checked={selected} onPress={choose}
+    style={({ pressed }) => [styles.option, selected && styles.optionActive, pressed && styles.pressed]}>
+    <View style={[styles.radio, selected && styles.radioActive]} aria-hidden>{selected && <View style={styles.radioDot} />}</View>
+    <View style={styles.grow}>
+      <Text style={styles.personName}>{title}</Text>
+      <Text style={styles.muted}>{detail}</Text>
+    </View>
+  </Pressable>
+}
+
+function ReceiptRow({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
+  return <View style={styles.receiptRow}>
+    <Text style={[styles.body, strong && styles.personName]}>{label}</Text>
+    <Text style={[styles.amount, !strong && styles.receiptValue]}>{value}</Text>
   </View>
 }
 
 const styles = StyleSheet.create({
   stack: { gap: 12 },
-  heading: { color: color.ink, fontFamily: displayFont, fontSize: 26, flexShrink: 1 },
   title: { color: color.ink, fontSize: 17, fontWeight: '800' },
   muted: { color: color.muted, fontSize: 13, lineHeight: 19 },
   body: { color: color.body, fontSize: 15, lineHeight: 21 },
-  facilityFilter: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: color.line, paddingLeft: 10, borderRadius: 9, backgroundColor: color.tint },
-  filterClose: { width: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
-  sportFilters: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  sportChip: { minWidth: 44, minHeight: 44, maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: 6,
-    paddingHorizontal: 11, paddingVertical: 5, borderWidth: 1, borderColor: color.line, borderRadius: 8 },
-  sportChipActive: { borderColor: color.action, backgroundColor: color.tint },
-  appliedSport: { alignSelf: 'flex-start' },
-  sportLabel: { flexShrink: 1, color: color.ink, fontWeight: '700', fontSize: 13 },
-  subheader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  empty: { gap: 10, paddingVertical: 10 },
-  emptyTitle: { flexShrink: 1, color: color.muted, fontSize: 15, fontWeight: '700' },
-  reservationContext: { backgroundColor: color.forest, borderRadius: 12, padding: 14, gap: 4 },
-  contextTitle: { color: color.surface, fontSize: 17, fontWeight: '800' },
-  contextMeta: { color: color.onDark, fontSize: 13 },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  pickerList: { borderTopWidth: 1, borderColor: color.line },
-  pickerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingVertical: 11, borderBottomWidth: 1, borderColor: color.line },
   grow: { flex: 1, minWidth: 0, gap: 2 },
-  pressed: { opacity: 0.7 },
-  listingGroup: { gap: 8 },
-  listing: { gap: 8, paddingBottom: 13, borderBottomWidth: 1, borderColor: color.line },
-  historyTitle: { color: color.muted, fontFamily: displayFont, fontSize: 22, marginTop: 4 },
-  closedStatus: { backgroundColor: color.booked, color: color.muted },
-  listingHead: { flexDirection: 'row', alignItems: 'flex-start', flexWrap: 'wrap', gap: 8 },
-  listingStatus: { color: color.action, backgroundColor: color.tint, borderRadius: 5, paddingHorizontal: 7, paddingVertical: 4, fontSize: 12, fontWeight: '700' },
+  pressed: { opacity: 0.75, transform: [{ scale: .985 }] },
+  disabled: { opacity: .5 },
+  subheader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  textLink: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingRight: 8 },
+  textLinkLabel: { color: color.action, fontSize: 15, fontWeight: '800' },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chip: { minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, borderRadius: 20,
+    borderWidth: 1, borderColor: color.line, backgroundColor: color.surface, userSelect: 'none' },
+  chipActive: { backgroundColor: color.action, borderColor: color.action },
+  chipLabel: { color: color.ink, fontSize: 14, fontWeight: '700' },
+  chipLabelActive: { color: color.surface },
+  facilityFilter: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: color.line, paddingLeft: 12, borderRadius: 10, backgroundColor: color.tint },
+  filterClose: { width: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+  historyTitle: { color: color.muted, fontFamily: displayFont, fontSize: 22, marginTop: 6 },
+  card: { borderRadius: 14, borderWidth: 1, borderColor: color.line, backgroundColor: color.surface, overflow: 'hidden' },
+  cardPast: { backgroundColor: color.paper },
+  cardMain: { padding: 14, gap: 9 },
+  cardHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  status: { color: color.action, backgroundColor: color.tint, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4, fontSize: 13, fontWeight: '800', overflow: 'hidden' },
+  statusStrong: { backgroundColor: color.accent, color: color.ink },
+  statusPast: { backgroundColor: color.booked, color: color.muted },
+  cardMeta: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 12, rowGap: 4 },
+  cardAction: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingBottom: 14 },
+  amount: { color: color.ink, fontSize: 16, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  unread: { color: color.ink, backgroundColor: color.accent, borderRadius: 6, paddingHorizontal: 7, paddingVertical: 2, fontSize: 13, fontWeight: '800', overflow: 'hidden' },
   seats: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  seat: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  seat: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   ownerSeat: { backgroundColor: color.forest },
   ownerInitials: { color: color.accent, fontSize: 13, fontWeight: '800' },
   filledSeat: { backgroundColor: color.action },
   openSeat: { borderWidth: 1.5, borderStyle: 'dashed', borderColor: color.field },
-  listingFoot: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
-  shareFeedback: { flexBasis: '100%', color: color.action, fontSize: 13 },
+  statusBox: { gap: 3, padding: 12, borderRadius: 12, backgroundColor: color.tint },
+  statusBoxStrong: { backgroundColor: color.accent },
+  statusBoxText: { color: color.ink, fontSize: 17, fontWeight: '800' },
+  detailRow: { gap: 6 },
+  tools: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  tool: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 14, borderRadius: 24,
+    backgroundColor: color.surface, borderWidth: 1, borderColor: color.line, userSelect: 'none' },
+  toolText: { color: color.ink, fontSize: 14, fontWeight: '700' },
+  shareFeedback: { flexBasis: '100%', color: color.action, fontSize: 13, gap: 6 },
   shareLink: { color: color.ink, borderWidth: 1, borderColor: color.line, borderRadius: 8, paddingHorizontal: 9, minHeight: 44, fontSize: 16 },
-  amount: { color: color.ink, fontSize: 16, fontWeight: '800', fontVariant: ['tabular-nums'] },
-  request: { gap: 5, paddingVertical: 2 },
-  requestLabel: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 },
-  error: { color: color.danger, fontSize: 13 },
+  section: { gap: 8, paddingTop: 12, borderTopWidth: 1, borderColor: color.line },
+  sectionTitle: { color: color.ink, fontFamily: displayFont, fontSize: 22 },
+  person: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 10, paddingVertical: 4 },
+  personName: { color: color.ink, fontSize: 15, fontWeight: '800' },
+  personActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  footer: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12, backgroundColor: color.forest },
+  footerPrice: { color: color.surface, fontSize: 18, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  footerMuted: { color: color.onDark, fontSize: 13 },
+  footerButton: { minHeight: 52, minWidth: 120, borderRadius: 26, paddingHorizontal: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: color.accent, userSelect: 'none' },
+  footerButtonText: { color: color.ink, fontSize: 16, fontWeight: '800' },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  pickerList: { borderTopWidth: 1, borderColor: color.line },
+  pickerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, minHeight: 64, paddingVertical: 11, borderBottomWidth: 1, borderColor: color.line },
+  formBlock: { gap: 10, paddingTop: 4 },
+  formLabel: { color: color.ink, fontFamily: displayFont, fontSize: 22 },
+  stepperRow: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+  stepButton: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', backgroundColor: color.surface,
+    borderWidth: 1, borderColor: color.line, userSelect: 'none' },
+  stepValue: { minWidth: 44, textAlign: 'center', color: color.ink, fontSize: 32, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  options: { gap: 8 },
+  option: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 64, padding: 12, borderRadius: 12, borderWidth: 1,
+    borderColor: color.line, backgroundColor: color.surface, userSelect: 'none' },
+  optionActive: { borderColor: color.action, borderWidth: 2, backgroundColor: color.tint },
+  radio: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: color.field, alignItems: 'center', justifyContent: 'center' },
+  radioActive: { borderColor: color.action },
+  radioDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: color.action },
+  receipt: { gap: 6, padding: 12, borderRadius: 12, backgroundColor: color.surface, borderWidth: 1, borderColor: color.line },
+  receiptRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 },
+  receiptValue: { fontSize: 15, fontWeight: '700' },
+  error: { color: color.danger, fontSize: 14, lineHeight: 20 },
 })

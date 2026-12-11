@@ -154,10 +154,10 @@ export function FacilityBooking({ facilities, selection, fixed, openMap, openLis
         <Feather name="map-pin" size={17} color={color.action} aria-hidden />
         <Text style={styles.facilityActionText} aria-hidden>Konum</Text>
       </Pressable>}
-      <Pressable accessibilityRole="button" accessibilityLabel="Bu tesisteki açık ilanlar" onPress={() => openListings(facility)}
+      <Pressable accessibilityRole="button" accessibilityLabel="Bu tesisteki maçlar" onPress={() => openListings(facility)}
         style={({ pressed }) => [styles.facilityAction, styles.facilityActionQuiet, pressed && styles.pressed]}>
         <Feather name="users" size={17} color={color.action} aria-hidden />
-        <Text style={styles.facilityActionText} aria-hidden>İlanlar</Text>
+        <Text style={styles.facilityActionText} aria-hidden>Maçlar</Text>
       </Pressable>
     </View>
     {days.length === 0 ? <EmptyState icon="clock" title="Henüz rezervasyon saati yok" /> : <>
