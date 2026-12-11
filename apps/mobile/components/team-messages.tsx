@@ -163,6 +163,7 @@ export function TeamConversation({ client, application, close, onRead }: {
           <Text style={styles.message}>{teamMessageText(template, selectedTime ?? null, thread.starts_at)}</Text>
         </View>}
         {!!sendError && <Text accessibilityRole="alert" style={styles.error}>{sendError}</Text>}
+        {timed && !selectedTime && !busy && <Text style={styles.muted}>Göndermek için önce bir saat seç.</Text>}
         <Button label={busy ? 'Gönderiliyor…' : 'Mesaj gönder'} disabled={busy || (timed && !selectedTime)} onPress={() => void send()} />
       </View> : <Text style={styles.muted}>Konuşma kapalı.</Text>}
     </>}

@@ -46,7 +46,7 @@ export default function StudentApp() {
   const { facility: requestedFacility, ilan } = useLocalSearchParams<{ facility?: string; ilan?: string | string[] }>()
   const requestedListing = Array.isArray(ilan) ? ilan[0] : ilan
   const { member, email, data, error, busy, authenticate, refresh, act, signOut, dismissError } = usePilot(client, createStudentRequestId, studentMessages)
-  const [tab, setTab] = useState<StudentTab>('Harita')
+  const [tab, setTab] = useState<StudentTab>('Keşfet')
   // Booking happens in a sheet over the map, so the student never leaves the place they started from.
   // 'facility': opened from one facility; 'any': opened without one and shows the facility picker.
   const [bookingSheet, setBookingSheet] = useState<'facility' | 'any' | null>(null)
@@ -57,7 +57,7 @@ export default function StudentApp() {
   const [networkCreate, setNetworkCreate] = useState<() => void>()
   const reportNetworkCreate = useCallback((create: (() => void) | undefined) => setNetworkCreate(() => create), [])
   const [listingMapOpen, setListingMapOpen] = useState(false)
-  const mapFromListing = listingMapOpen && tab === 'Harita'
+  const mapFromListing = listingMapOpen && tab === 'Keşfet'
   const contentTab = mapFromListing ? 'Maçlar' : tab
   const showNetworkCreate = contentTab === 'Maçlar' && !mapFromListing && !!networkCreate
   const closeSharedListing = useCallback(() => {
@@ -138,7 +138,7 @@ export default function StudentApp() {
       } else setBookingUnavailable(true)
       setJustBooked(undefined)
       setBookingSheet('facility')
-      setTab('Harita')
+      setTab('Keşfet')
       router.setParams({ facility: undefined })
     }
   }, [requestedFacility, requestedListing, data, booking.selectFacility])
@@ -152,7 +152,7 @@ export default function StudentApp() {
       setConfirmation(null)
       setComposer(null)
       setNetworkSection('Açık maçlar')
-      setTab(current => current === 'Fırsatlar' ? current : 'Harita')
+      setTab(current => current === 'Fırsatlar' ? current : 'Keşfet')
       setMapFocus(undefined)
       setBookingUnavailable(false)
       setBookingSheet(null)
@@ -195,7 +195,7 @@ export default function StudentApp() {
         if (!busy) setConfirmation(null)
         return true
       }
-      if (tab === 'Harita' && bookingSheet) {
+      if (tab === 'Keşfet' && bookingSheet) {
         closeBooking()
         return true
       }
@@ -211,8 +211,8 @@ export default function StudentApp() {
         setNetworkSection('Açık maçlar')
         return true
       }
-      if (tab !== 'Harita') {
-        setTab('Harita')
+      if (tab !== 'Keşfet') {
+        setTab('Keşfet')
         return true
       }
       return false
@@ -251,7 +251,7 @@ export default function StudentApp() {
       closeSharedListing()
       setJustBooked(undefined)
       setBookingSheet('any')
-      setTab('Harita')
+      setTab('Keşfet')
       setBookingUnavailable(false)
       setAlertFocus(selected ? { id: selected.id } : undefined)
       if (selected) booking.selectExactSlot(selected)
@@ -283,7 +283,7 @@ export default function StudentApp() {
   }
 
   function openStudentPage(page: StudentTab) {
-    if (client && !member && page !== 'Harita' && page !== 'Fırsatlar') {
+    if (client && !member && page !== 'Keşfet' && page !== 'Fırsatlar') {
       setSignInTarget(page)
       return
     }
@@ -293,7 +293,7 @@ export default function StudentApp() {
 
   function openFacilityMap(facilityId: string) {
     setMapFocus({ facilityId })
-    setTab('Harita')
+    setTab('Keşfet')
   }
 
   function openListingMap(facilityId: string) {
@@ -334,7 +334,7 @@ export default function StudentApp() {
   function openOfferMap(partnerId: string, campaignId?: string) {
     if (campaignId) trackOffer(campaignId, 'map')
     setMapFocus({ partnerId, campaignId })
-    setTab('Harita')
+    setTab('Keşfet')
   }
 
   // Opens hour booking over the map. With a facility the deep-link effect above selects it once data is
@@ -351,8 +351,8 @@ export default function StudentApp() {
     setJustBooked(undefined)
     setBookingUnavailable(false)
     setBookingSheet('any')
-    setTab('Harita')
-    if (client && !member) setSignInTarget('Harita')
+    setTab('Keşfet')
+    if (client && !member) setSignInTarget('Keşfet')
   }
 
   function closeBooking() {
@@ -391,12 +391,12 @@ export default function StudentApp() {
       setSignInTarget(null)
       setBookingSheet(null)
       if (requestedFacility || requestedListing) router.setParams({ facility: undefined, ilan: undefined })
-      setTab(signInTarget === 'Fırsatlar' ? 'Fırsatlar' : 'Harita')
+      setTab(signInTarget === 'Fırsatlar' ? 'Fırsatlar' : 'Keşfet')
     }} />
   }
 
   const showStudentNav = !data || data.profile.role === 'student'
-  const sheetOpen = studentReady && !!bookingSheet && tab === 'Harita' && !accountOpen
+  const sheetOpen = studentReady && !!bookingSheet && tab === 'Keşfet' && !accountOpen
   const composerOpen = studentReady && !!composer && !accountOpen
   const matchOpen = studentReady && !!matchId && contentTab === 'Maçlar' && !mapFromListing && !accountOpen
   const eligible = upcoming.filter(item => !item.listing_id)
@@ -408,13 +408,13 @@ export default function StudentApp() {
   return <SafeAreaView style={styles.screen}>
     {demoMode && <View style={styles.demoStrip}><Text style={styles.demoStripText}>Demo · Örnek veriler</Text></View>}
     <View style={[styles.appContent, accountOpen && styles.hidden]}>
-      {showStudentNav && <View role="main" style={[styles.mapPage, tab !== 'Harita' && styles.hidden]}>
+      {showStudentNav && <View role="main" style={[styles.mapPage, tab !== 'Keşfet' && styles.hidden]}>
         <Suspense fallback={<View style={styles.loading}>
           <ActivityIndicator accessibilityLabel="Harita yükleniyor" color={color.action} />
         </View>}>
           <CampusExplorer
             focusRequest={mapFocus}
-            active={tab === 'Harita' && !accountOpen && !sheetOpen && !composerOpen}
+            active={tab === 'Keşfet' && !accountOpen && !sheetOpen && !composerOpen}
             bookingLinks={campusBookingLinks}
             nextAvailable={data?.profile.role === 'student' ? booking.nextAvailable : undefined}
             offers={offerFeed.offers}
@@ -429,7 +429,7 @@ export default function StudentApp() {
             notice={studentReady && upcoming[0] && !mapFromListing ? <NextMatch reservation={upcoming[0]} now={now}
               mapKey={data?.facilities.find(item => item.id === upcoming[0].facility)?.campus_map_key}
               openMap={openFacilityMap} openDetails={() => setTab('Benim')} /> : undefined}
-            onSignIn={client && member === null ? () => setSignInTarget('Harita') : undefined}
+            onSignIn={client && member === null ? () => setSignInTarget('Keşfet') : undefined}
             signInLabel={demoMode ? 'Demoyu aç' : undefined}
           />
         </Suspense>
@@ -472,7 +472,7 @@ export default function StudentApp() {
             onView={id => trackOffer(id, 'view')} signIn={signInForOffer} {...offerFeed} />
         </RefreshableScroll>
       </View>}
-      {(!showStudentNav || (contentTab !== 'Harita' && contentTab !== 'Fırsatlar')) &&
+      {(!showStudentNav || (contentTab !== 'Keşfet' && contentTab !== 'Fırsatlar')) &&
         <View style={[styles.shell, mapFromListing && styles.hidden]}>
         <RefreshableScroll onRefresh={refreshStudentPage} refreshDisabled={busy || !!confirmation} role="main" ref={scroll}
           contentContainerStyle={[styles.content, showNetworkCreate && styles.contentAboveAction]} keyboardShouldPersistTaps="handled">

@@ -113,12 +113,12 @@ try {
   const network = nav.getByRole('tab', { name: /^Maçlar(?:, .*okunmamış mesaj)?$/ })
   // Booking opens in a sheet over the map instead of a separate tab.
   const openBooking = async () => {
-    await nav.getByRole('tab', { name: /^Harita(?:, .*yeni boş saat)?$/ }).click()
+    await nav.getByRole('tab', { name: /^Keşfet(?:, .*yeni boş saat)?$/ }).click()
     await page.getByRole('button', { name: 'Boş saat bul', exact: true }).click()
     await page.getByRole('dialog', { name: 'Saat ayırt', exact: true }).waitFor()
   }
   await page.goto(base)
-  const home = nav.getByRole('tab', { name: 'Harita', exact: true })
+  const home = nav.getByRole('tab', { name: 'Keşfet', exact: true })
   const skip = page.getByRole('link', { name: 'İçeriğe geç', exact: true })
   await home.waitFor()
   await page.keyboard.press('Tab')
@@ -259,7 +259,7 @@ try {
   await mapped.frameLocator('iframe').getByRole('button', { name: 'Vadi Halı Saha', exact: true })
     .and(mapped.frameLocator('iframe').locator('[aria-pressed="true"]')).waitFor()
   const mappedNav = mapped.getByRole('tablist', { name: 'Öğrenci menüsü' })
-  await mappedNav.getByRole('tab', { name: 'Harita', exact: true }).and(mapped.locator('[aria-selected="true"]')).waitFor()
+  await mappedNav.getByRole('tab', { name: 'Keşfet', exact: true }).and(mapped.locator('[aria-selected="true"]')).waitFor()
   if (process.env.LISTING_MAP_SCREENSHOT) await mapped.screenshot({ path: process.env.LISTING_MAP_SCREENSHOT })
   // Returning from the map brings back the match sheet the student left from.
   await mapped.getByRole('button', { name: 'Maça dön', exact: true }).click()
@@ -319,13 +319,13 @@ try {
   await expiredListing.close()
   await page.getByRole('button', { name: 'Sayfayı yenile', exact: true }).focus()
   await page.keyboard.press('Enter')
-  await nav.getByRole('tab', { name: 'Harita, 1 yeni boş saat', exact: true }).waitFor()
+  await nav.getByRole('tab', { name: 'Keşfet, 1 yeni boş saat', exact: true }).waitFor()
   await page.getByRole('button', { name: /Boş saat bildirimleri.*1 yeni/ }).click()
   await page.getByRole('button', { name: 'Saati aç', exact: true }).click()
   const opened = page.getByRole('button', { name: new RegExp('^' + hour + '.*boş$') })
   await page.getByRole('button', { name: 'Rezervasyonu incele', exact: true }).waitFor()
   assert.equal(await opened.getAttribute('aria-pressed'), 'true')
-  await nav.getByRole('tab', { name: 'Harita', exact: true }).waitFor()
+  await nav.getByRole('tab', { name: 'Keşfet', exact: true }).waitFor()
   assert.deepEqual(await scan(), [])
   assert.deepEqual(pageErrors, [])
   await opened.evaluate(element => new Promise((resolve, reject) => {
@@ -373,7 +373,7 @@ try {
   await confirm.click()
   // The booking finishes where it started: the sheet offers the next steps, then Benim lists it.
   await page.getByText(new RegExp('^Rezervasyonun hazır: ' + tennis.name)).waitFor()
-  assert.equal(await nav.getByRole('tab', { name: 'Harita', exact: true }).getAttribute('aria-selected'), 'true')
+  assert.equal(await nav.getByRole('tab', { name: 'Keşfet', exact: true }).getAttribute('aria-selected'), 'true')
   await page.getByRole('button', { name: 'Tamam', exact: true }).click()
   assert.equal(await page.getByRole('dialog').count(), 0)
   await nav.getByRole('tab', { name: 'Benim', exact: true }).click()
@@ -394,7 +394,7 @@ try {
   await openBooking()
   const vadiTennis = page.getByRole('radio', { name: 'Vadi Tenis Kortları', exact: true })
   if (!await vadiTennis.count()) await page.getByRole('button', { name: 'Rezervasyon yapılabilen tüm tesisleri gör', exact: true }).click()
-  const map = nav.getByRole('tab', { name: 'Harita', exact: true })
+  const map = nav.getByRole('tab', { name: 'Keşfet', exact: true })
   await vadiTennis.click()
   await page.getByRole('button', { name: 'Konumu gör', exact: true }).click()
   const frame = page.frameLocator('iframe')

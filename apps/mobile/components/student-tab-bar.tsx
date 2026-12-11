@@ -4,12 +4,12 @@ import type { ComponentProps } from 'react'
 import type { useTabKeyboard } from './tab-keyboard'
 import { color } from './theme'
 
-export const studentTabs = ['Harita', 'Maçlar', 'Benim', 'Fırsatlar'] as const
+export const studentTabs = ['Keşfet', 'Maçlar', 'Benim', 'Fırsatlar'] as const
 export type StudentTab = typeof studentTabs[number]
 
 const tabIcons = {
   Benim: 'calendar',
-  Harita: 'map',
+  Keşfet: 'map',
   Fırsatlar: 'tag',
   'Maçlar': 'users',
 } satisfies Record<StudentTab, ComponentProps<typeof Feather>['name']>
@@ -26,9 +26,9 @@ export function StudentTabBar({ selected, keyboard, networkUnread, facilityUnrea
     <View accessibilityRole="tablist" accessibilityLabel="Öğrenci menüsü" style={styles.nav} {...keyboard.group}>
       {studentTabs.map(label => {
         const active = selected === label
-        const unread = label === 'Maçlar' ? networkUnread : label === 'Harita' ? facilityUnread : 0
+        const unread = label === 'Maçlar' ? networkUnread : label === 'Keşfet' ? facilityUnread : 0
         return <Pressable key={label} accessibilityRole="tab" aria-selected={active} {...keyboard.tab(label)}
-          accessibilityLabel={unread ? `${label}, ${unread} ${label === 'Harita' ? 'yeni boş saat' : 'okunmamış mesaj'}` : label}
+          accessibilityLabel={unread ? `${label}, ${unread} ${label === 'Keşfet' ? 'yeni boş saat' : 'okunmamış mesaj'}` : label}
           onPress={() => onSelect(label)} style={({ pressed }) => [styles.tab, pressed && styles.pressed]}>
           <View style={[styles.tabIcon, active && styles.activeIcon]} aria-hidden>
             <Feather name={tabIcons[label]} color={active ? color.forest : color.muted} size={23} />
