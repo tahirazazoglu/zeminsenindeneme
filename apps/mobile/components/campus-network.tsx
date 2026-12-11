@@ -260,21 +260,22 @@ function MatchCard({ item, request, waiting, unread, sport, now, balance, busy, 
         <Text style={[styles.status, highlight && styles.statusStrong, !live && styles.statusPast]}>{status}</Text>
       </View>
       {live && item.capacity <= 12 && <Seats owner={item.owner_name} filled={item.filled} capacity={item.capacity} />}
-      <Text numberOfLines={2} style={styles.body}>{item.description}</Text>
-      <View style={styles.cardMeta}>
-        <Text style={styles.amount}>{money(request?.price ?? item.price)} <Text style={styles.muted}>/ kişi</Text></Text>
-        {!item.mine && <Text style={styles.muted}>{item.owner_name}</Text>}
-        {unread > 0 && <Text style={styles.unread}>{unread} yeni mesaj</Text>}
-      </View>
+      <Text numberOfLines={1} style={styles.body}>{item.description}</Text>
     </Pressable>
-    {canJoin && clash && <View style={styles.cardAction}>
-      <Feather name="clock" size={16} color={color.muted} aria-hidden />
-      <Text style={styles.muted}>Bu saatte başka maçın ya da rezervasyonun var.</Text>
-    </View>}
-    {canJoin && !clash && <View style={styles.cardAction}>
-      <Button label={joinLabel(item)} disabled={busy || balance < item.price} onPress={join} />
-      {balance < item.price && <Text style={styles.muted}>Test bakiyen yetmiyor.</Text>}
-    </View>}
+    {/* Price and the join button share one row, so a card is a few lines tall even on a busy campus. */}
+    <View style={styles.cardFoot}>
+      <Pressable accessible={false} focusable={false} onPress={open} style={styles.cardMeta}>
+        <Text style={styles.amount}>{money(request?.price ?? item.price)} <Text style={styles.muted}>/ kişi</Text></Text>
+        {!item.mine && <Text numberOfLines={1} style={styles.muted}>{item.owner_name}</Text>}
+        {unread > 0 && <Text style={styles.unread}>{unread} yeni mesaj</Text>}
+      </Pressable>
+      {canJoin && clash && <View style={styles.cardNote}>
+        <Feather name="clock" size={15} color={color.muted} aria-hidden />
+        <Text style={styles.muted}>Bu saatte doluyum</Text>
+      </View>}
+      {canJoin && !clash && balance < item.price && <Text style={styles.muted}>Bakiyen yetmiyor</Text>}
+      {canJoin && !clash && balance >= item.price && <Button label={joinLabel(item)} disabled={busy} onPress={join} />}
+    </View>
   </View>
 }
 
@@ -662,13 +663,14 @@ const styles = StyleSheet.create({
   historyTitle: { color: color.muted, fontFamily: displayFont, fontSize: 22, marginTop: 6 },
   card: { borderRadius: 14, borderWidth: 1, borderColor: color.line, backgroundColor: color.surface, overflow: 'hidden' },
   cardPast: { backgroundColor: color.paper },
-  cardMain: { padding: 14, gap: 9 },
+  cardMain: { paddingHorizontal: 14, paddingTop: 14, paddingBottom: 8, gap: 8 },
+  cardFoot: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingBottom: 12, minHeight: 44 },
+  cardNote: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   cardHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
   status: { color: color.action, backgroundColor: color.tint, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4, fontSize: 13, fontWeight: '800', overflow: 'hidden' },
   statusStrong: { backgroundColor: color.accent, color: color.ink },
   statusPast: { backgroundColor: color.booked, color: color.muted },
-  cardMeta: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 12, rowGap: 4 },
-  cardAction: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingBottom: 14 },
+  cardMeta: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 12, rowGap: 4 },
   amount: { color: color.ink, fontSize: 16, fontWeight: '800', fontVariant: ['tabular-nums'] },
   unread: { color: color.ink, backgroundColor: color.accent, borderRadius: 6, paddingHorizontal: 7, paddingVertical: 2, fontSize: 13, fontWeight: '800', overflow: 'hidden' },
   seats: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
