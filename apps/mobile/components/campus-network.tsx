@@ -1,6 +1,6 @@
 import Feather from '@expo/vector-icons/Feather'
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import {
   dayKey, dayLabel, endOfSlot, listingServiceFee, maxListingPrice, money, timeLabel,
   preferredSport, studentSports, type Facility, type StudentSport, type Application, type Listing, type Operations, type Reservation, type SupabaseClient,
@@ -50,7 +50,7 @@ function sportOf(facilities: Facility[], listing: Listing) {
 function statusFor(item: Listing, request: Application | undefined, waiting: number, now: number) {
   if (request) return requestLabels[request.status]
   if (!isOpen(item, now)) return item.status === 'cancelled' ? 'İptal edildi' : 'Bitti'
-  if (item.mine) return waiting ? `${waiting} kişi katılmak istiyor` : `${item.filled}/${item.capacity} oyuncu`
+  if (item.mine) return waiting ? `${waiting} kişi katılmak istiyor` : `${item.filled}/${item.capacity} katıldı`
   const remaining = Math.max(0, item.capacity - item.filled)
   return remaining ? `${remaining} boş yer` : 'Dolu'
 }
@@ -66,6 +66,17 @@ function Seats({ owner, filled, capacity }: { owner: string; filled: number; cap
     </View>)}
     {Array.from({ length: open }, (_, index) => <View key={`o${index}`} style={[styles.seat, styles.openSeat]} />)}
   </View>
+}
+
+/** Hours the student is already busy at: their bookings and matches they are in or waiting for. */
+export function busyHours(upcoming: Reservation[], listings: Listing[], applications: Application[]) {
+  const hours = new Set(upcoming.map(item => item.starts_at))
+  for (const request of applications) {
+    if (!request.mine || (request.status !== 'pending' && request.status !== 'accepted')) continue
+    const listing = listings.find(item => item.id === request.listing)
+    if (listing) hours.add(listing.starts_at)
+  }
+  return hours
 }
 
 function joinLabel(item: Listing) {
@@ -98,11 +109,14 @@ type ListProps = {
   reportCreate: (create: (() => void) | undefined) => void
 }
 
-export function CampusNetwork({ renderHeader, inbox, facilityFilter, sharedId, closeSharedListing, facilities, preferredSports, clearFacilityFilter, listings, applications, now, balance, busy, section, setSection, openMatch, apply, findPlayers, scrollToTop, reportCreate }: ListProps) {
+export function CampusNetwork({ renderHeader, inbox, facilityFilter, sharedId, closeSharedListing, facilities, preferredSports, clearFacilityFilter, listings, applications, upcoming, now, balance, busy, section, setSection, openMatch, apply, findPlayers, scrollToTop, reportCreate }: ListProps) {
   const [selectedSport, setSelectedSport] = useState<string>()
   const [selectedDay, setSelectedDay] = useState<string>()
+  // A busy campus has hundreds of open matches: show them a page at a time.
+  const [limit, setLimit] = useState(pageSize)
   const facilityId = facilityFilter?.id
   useEffect(() => { setSelectedSport(undefined); setSelectedDay(undefined) }, [section, facilityId])
+  useEffect(() => { setLimit(pageSize) }, [section, facilityId, selectedSport, selectedDay])
 
   const canCreate = !sharedId
   const createRef = useRef(findPlayers)
@@ -113,6 +127,7 @@ export function CampusNetwork({ renderHeader, inbox, facilityFilter, sharedId, c
   }, [canCreate, reportCreate])
 
   const myRequests = new Map(applications.filter(item => item.mine).map(item => [item.listing, item]))
+  const taken = busyHours(upcoming, listings, applications)
   const waiting = new Map<string, number>()
   for (const item of applications) if (!item.mine && item.status === 'pending') waiting.set(item.listing, (waiting.get(item.listing) ?? 0) + 1)
   const unreadByListing = new Map<string, number>()
@@ -146,7 +161,11 @@ export function CampusNetwork({ renderHeader, inbox, facilityFilter, sharedId, c
     const sport = sportOf(facilities, item).sport
     return sport !== undefined && preferredSports.includes(sport)
   }
-  if (explore && !activeSport) upcomingItems.sort((a, b) => Number(preferred(b)) - Number(preferred(a)) || Date.parse(a.starts_at) - Date.parse(b.starts_at))
+  // Soonest first; among matches at the same hour the student's sports lead. Sorting by sport first buried a
+  // match starting in half an hour behind dozens of later ones on a busy campus.
+  const hour = (item: Listing) => Math.floor(Date.parse(item.starts_at) / 3_600_000)
+  if (explore && !activeSport) upcomingItems.sort((a, b) => hour(a) - hour(b)
+    || Number(preferred(b)) - Number(preferred(a)) || Date.parse(a.starts_at) - Date.parse(b.starts_at))
   const past = mine ? visible.filter(item => !isOpen(item, now)).sort((a, b) => Date.parse(b.starts_at) - Date.parse(a.starts_at)) : []
 
   function switchSection(next: NetworkSection) {
@@ -155,10 +174,9 @@ export function CampusNetwork({ renderHeader, inbox, facilityFilter, sharedId, c
   }
 
   const clearFilters = () => { setSelectedSport(undefined); setSelectedDay(undefined) }
-  const filterChips = [
-    ...Array.from(availableSports).sort((a, b) => a.localeCompare(b, 'tr')).map(label => ({ kind: 'sport' as const, label, key: label })),
-    ...Array.from(availableDays, ([key, label]) => ({ kind: 'day' as const, label, key })),
-  ]
+  const sportChips = Array.from(availableSports).sort((a, b) => a.localeCompare(b, 'tr')).map(label => ({ kind: 'sport' as const, label, key: label }))
+  const dayChips = Array.from(availableDays, ([key, label]) => ({ kind: 'day' as const, label, key }))
+    .sort((a, b) => a.key.localeCompare(b.key))
   const showFilters = explore && (availableSports.size > 1 || availableDays.size > 1)
   const emptyLabel = mine ? 'Henüz maçın yok'
     : facilityFilter ? 'Bu tesiste açık maç yok'
@@ -173,16 +191,19 @@ export function CampusNetwork({ renderHeader, inbox, facilityFilter, sharedId, c
       </Pressable>
     </View> : <SectionTabs items={sections} selected={section} onSelect={switchSection} label="Maç listesi"
       itemCount={item => item === 'Maçlarım' ? inbox.unread : 0} />}
-    {showFilters && <View accessibilityRole="group" accessibilityLabel="Maç filtreleri" style={styles.chips}>
-      {filterChips.map(({ kind, label, key }) => {
-        const chosen = kind === 'sport' ? activeSport === key : activeDay === key
-        return <Pressable key={kind + key} accessibilityRole="button" aria-pressed={chosen}
-          onPress={() => kind === 'sport' ? setSelectedSport(chosen ? undefined : key) : setSelectedDay(chosen ? undefined : key)}
-          style={({ pressed }) => [styles.chip, chosen && styles.chipActive, pressed && styles.pressed]}>
-          {chosen && <Feather name="check" size={15} color={color.surface} aria-hidden />}
-          <Text style={[styles.chipLabel, chosen && styles.chipLabelActive]}>{label}</Text>
-        </Pressable>
-      })}
+    {showFilters && <View accessibilityRole="group" accessibilityLabel="Maç filtreleri" style={styles.filterRows}>
+      {[sportChips, dayChips].filter(row => row.length > 1).map((row, index) =>
+        <ScrollView key={index} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
+          {row.map(({ kind, label, key }) => {
+            const chosen = kind === 'sport' ? activeSport === key : activeDay === key
+            return <Pressable key={kind + key} accessibilityRole="button" aria-pressed={chosen}
+              onPress={() => kind === 'sport' ? setSelectedSport(chosen ? undefined : key) : setSelectedDay(chosen ? undefined : key)}
+              style={({ pressed }) => [styles.chip, chosen && styles.chipActive, pressed && styles.pressed]}>
+              {chosen && <Feather name="check" size={15} color={color.surface} aria-hidden />}
+              <Text style={[styles.chipLabel, chosen && styles.chipLabelActive]}>{label}</Text>
+            </Pressable>
+          })}
+        </ScrollView>)}
     </View>}
     {!mine && facilityFilter && <View style={styles.facilityFilter}>
       <Text style={[styles.title, styles.grow]}>{facilityFilter.name}</Text>
@@ -198,18 +219,23 @@ export function CampusNetwork({ renderHeader, inbox, facilityFilter, sharedId, c
         : facilityFilter ? <Button label="Tüm açık maçlar" secondary onPress={clearFacilityFilter} />
           : mine ? <Button label="Açık maçlara bak" secondary onPress={() => switchSection('Açık maçlar')} /> : null}
     </EmptyState>}
-    {upcomingItems.map(item => <MatchCard key={item.id} item={item} request={myRequests.get(item.id)}
+    {upcomingItems.slice(0, limit).map(item => <MatchCard key={item.id} item={item} request={myRequests.get(item.id)}
       waiting={waiting.get(item.id) ?? 0} unread={unreadByListing.get(item.id) ?? 0} sport={sportLabel(item)}
-      now={now} balance={balance} busy={busy} open={() => openMatch(item.id)} join={() => apply(item)} />)}
+      now={now} balance={balance} busy={busy} clash={taken.has(item.starts_at)} open={() => openMatch(item.id)} join={() => apply(item)} />)}
+    {upcomingItems.length > limit && <Button label={`Daha fazla maç göster (${upcomingItems.length - limit})`} secondary
+      onPress={() => setLimit(current => current + pageSize)} />}
     {past.length > 0 && <Text accessibilityRole="header" style={styles.historyTitle}>Geçmiş maçlar</Text>}
     {past.map(item => <MatchCard key={item.id} item={item} request={myRequests.get(item.id)} waiting={0} unread={0}
-      sport={sportLabel(item)} now={now} balance={balance} busy={busy} open={() => openMatch(item.id)} join={() => apply(item)} />)}
+      sport={sportLabel(item)} now={now} balance={balance} busy={busy} clash={taken.has(item.starts_at)} open={() => openMatch(item.id)} join={() => apply(item)} />)}
   </View>
 }
 
-function MatchCard({ item, request, waiting, unread, sport, now, balance, busy, open, join }: {
+function MatchCard({ item, request, waiting, unread, sport, now, balance, busy, clash, open, join }: {
   item: Listing; request?: Application; waiting: number; unread: number; sport?: string
-  now: number; balance: number; busy: boolean; open: () => void; join: () => void
+  now: number; balance: number; busy: boolean
+  // The student already has a booking or a match at this hour.
+  clash: boolean
+  open: () => void; join: () => void
 }) {
   const live = isOpen(item, now)
   const remaining = Math.max(0, item.capacity - item.filled)
@@ -234,7 +260,11 @@ function MatchCard({ item, request, waiting, unread, sport, now, balance, busy, 
         {unread > 0 && <Text style={styles.unread}>{unread} yeni mesaj</Text>}
       </View>
     </Pressable>
-    {canJoin && <View style={styles.cardAction}>
+    {canJoin && clash && <View style={styles.cardAction}>
+      <Feather name="clock" size={16} color={color.muted} aria-hidden />
+      <Text style={styles.muted}>Bu saatte başka maçın ya da rezervasyonun var.</Text>
+    </View>}
+    {canJoin && !clash && <View style={styles.cardAction}>
       <Button label={joinLabel(item)} disabled={busy || balance < item.price} onPress={join} />
       {balance < item.price && <Text style={styles.muted}>Test bakiyen yetmiyor.</Text>}
     </View>}
@@ -242,7 +272,7 @@ function MatchCard({ item, request, waiting, unread, sport, now, balance, busy, 
 }
 
 /** Everything about one match in one place: who is coming, joining, the owner's decisions and the messages. */
-export function MatchSheet({ listing, applications, facilities, client, inbox, demoMode, balance, busy, now, close, apply, withdraw, decide, openMap, openWallet }: {
+export function MatchSheet({ listing, applications, facilities, client, inbox, demoMode, balance, busy, now, clash, close, apply, withdraw, decide, openMap, openWallet }: {
   listing?: Listing
   applications: Application[]
   facilities: Facility[]
@@ -252,6 +282,8 @@ export function MatchSheet({ listing, applications, facilities, client, inbox, d
   balance: number
   busy: boolean
   now: number
+  // The student already has a booking or a match at this hour.
+  clash: boolean
   close: () => void
   apply: (listing: Listing) => void
   withdraw: (application: Application, listing: Listing) => void
@@ -272,7 +304,7 @@ export function MatchSheet({ listing, applications, facilities, client, inbox, d
   const remaining = Math.max(0, listing.capacity - listing.filled)
   const { mapKey, label: sport } = sportOf(facilities, listing)
   const unread = (id: string) => inbox.items.find(item => item.application === id)?.unread ?? 0
-  const canJoin = live && !listing.mine && !request && remaining > 0
+  const canJoin = live && !listing.mine && !request && remaining > 0 && !clash
   const inMatch = request?.status === 'accepted'
   const title = listing.facility_name
 
@@ -303,7 +335,8 @@ export function MatchSheet({ listing, applications, facilities, client, inbox, d
       <Text style={styles.muted}>{listing.mine ? 'Bu maçı sen açtın.'
         : request?.status === 'pending' ? 'Maç sahibi isteğini onaylayınca maçtasın. Onaylanmazsa ücretin iade edilir.'
           : inMatch ? 'Ücretin maç başlayınca maç sahibine geçer.'
-            : listing.approval ? 'Maç sahibi katılmak isteyenleri kendisi onaylıyor.' : 'Boş yer varsa hemen katılırsın.'}</Text>
+            : clash && live ? 'Bu saatte başka maçın ya da rezervasyonun var; aynı saatte iki yerde olamazsın.'
+              : listing.approval ? 'Maç sahibi katılmak isteyenleri kendisi onaylıyor.' : 'Boş yer varsa hemen katılırsın.'}</Text>
     </View>
     <Text style={styles.body}>{listing.description}</Text>
     <View style={styles.detailRow}>
@@ -465,6 +498,7 @@ export function FindPlayersSheet({ composer, setComposer, eligible, searching, b
     }} />
 }
 
+const pageSize = 20
 const noteChoices = ['Her seviyeye açık', 'Keyif maçı', 'Rekabetçi', 'Top bende', 'Kaleci lazım', 'Krampon gerekmez']
 type PriceMode = 'equal' | 'court'
 
@@ -609,7 +643,9 @@ const styles = StyleSheet.create({
   textLink: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingRight: 8 },
   textLinkLabel: { color: color.action, fontSize: 15, fontWeight: '800' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, borderRadius: 20,
+  filterRows: { gap: 8, marginHorizontal: -16 },
+  chipRow: { gap: 8, paddingHorizontal: 16 },
+  chip: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, borderRadius: 20,
     borderWidth: 1, borderColor: color.line, backgroundColor: color.surface, userSelect: 'none' },
   chipActive: { backgroundColor: color.action, borderColor: color.action },
   chipLabel: { color: color.ink, fontSize: 14, fontWeight: '700' },

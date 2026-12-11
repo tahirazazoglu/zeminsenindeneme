@@ -10,7 +10,7 @@ import { SlotAlertPanel } from '../components/slot-alert-panel'
 import { useSlotAlerts } from '../components/use-slot-alerts'
 import { changeSlotPush, slotPushAvailable } from '../components/slot-push'
 import { useTeamInbox } from '../components/use-team-inbox'
-import { CampusNetwork, FindPlayersSheet, MatchSheet, type ComposerState, type NetworkSection } from '../components/campus-network'
+import { CampusNetwork, FindPlayersSheet, MatchSheet, busyHours, type ComposerState, type NetworkSection } from '../components/campus-network'
 import { BottomSheet } from '../components/bottom-sheet'
 import { BookedNotice, Reservations } from '../components/reservations'
 import { Wallet } from '../components/wallet'
@@ -442,7 +442,7 @@ export default function StudentApp() {
           {bookedReservation && <BookedNotice booked={bookedReservation} busy={busy}
             findPlayers={() => { closeBooking(); setComposer(bookedReservation) }}
             done={closeBooking} />}
-          {bookingUnavailable && <Text accessibilityRole="alert" style={styles.error}>Bu saha şu anda pilot rezervasyonuna açık değil.</Text>}
+          {bookingUnavailable && <Text accessibilityRole="alert" style={styles.error}>Bu tesis rezervasyona açık değil ya da bulunamadı. Aşağıdan başka bir tesis seçebilirsin.</Text>}
           {!!bookingNotice && <Text accessibilityRole="status" style={styles.error}>{bookingNotice}</Text>}
           {client && member && <SlotAlertPanel alerts={slotAlerts} client={client} member={member}
             openSlot={id => void openSlotAlert(id)} />}
@@ -493,7 +493,7 @@ export default function StudentApp() {
                 busy={busy || !!confirmation} openFacilities={() => openBooking()}
                 openMap={openFacilityMap}
                 createListing={item => setComposer(item)}
-                openListings={() => openNetwork('Maçlarım')} cancel={reviewCancellation} />}
+                openMatch={id => { openNetwork('Maçlarım'); setMatchId(id) }} cancel={reviewCancellation} />}
 
               {contentTab === 'Maçlar' && client && <CampusNetwork renderHeader={() => <View style={styles.toolbar}>
                 <Text accessibilityRole="header" maxFontSizeMultiplier={1.65} style={styles.pageTitle}>Maçlar</Text>
@@ -519,6 +519,7 @@ export default function StudentApp() {
       {matchOpen && client && data && <MatchSheet listing={data.listings.find(item => item.id === matchId)}
         applications={data.applications} facilities={data.facilities} client={client} inbox={teamInbox} demoMode={demoMode}
         balance={data.balance} busy={busy || !!confirmation} now={now} close={() => setMatchId(undefined)}
+        clash={(() => { const match = data.listings.find(item => item.id === matchId); return !!match && busyHours(upcoming, data.listings, data.applications).has(match.starts_at) })()}
         apply={reviewApplication} withdraw={reviewWithdrawal} decide={reviewDecision} openMap={openListingMap} openWallet={openWallet} />}
       {composerOpen && data && composer && <FindPlayersSheet composer={composer} setComposer={setComposer} eligible={eligible}
         searching={upcoming.filter(item => !!item.listing_id)}

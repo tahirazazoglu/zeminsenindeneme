@@ -30,7 +30,7 @@ export function BookedNotice({ booked, busy, findPlayers, done }: { booked: Rese
   </View>
 }
 
-export function Reservations({ facilities, upcoming, history, now, busy, openFacilities, openMap, createListing, openListings, cancel }: {
+export function Reservations({ facilities, upcoming, history, now, busy, openFacilities, openMap, createListing, openMatch, cancel }: {
   facilities: Facility[]
   upcoming: Reservation[]
   history: Reservation[]
@@ -39,7 +39,7 @@ export function Reservations({ facilities, upcoming, history, now, busy, openFac
   openFacilities: () => void
   openMap: (facilityId: string) => void
   createListing: (item: Reservation) => void
-  openListings: () => void
+  openMatch: (listingId: string) => void
   cancel: (item: Reservation) => void
 }) {
   const [section, setSection] = useState<typeof sections[number]>('Yaklaşan')
@@ -58,12 +58,12 @@ export function Reservations({ facilities, upcoming, history, now, busy, openFac
       <View style={styles.historyCopy}>
         <Text style={styles.closureTitle}>{item.facility_name} · {dayLabel(item.starts_at)} {timeLabel(item.starts_at)} tesis tarafından iptal edildi</Text>
         {item.cancel_reason && <Text style={styles.closureBody}>Gerekçe: {item.cancel_reason}</Text>}
-        <Text style={styles.closureBody}>{money(item.price)} test bakiyene iade edildi.{item.listing_id ? ' İlanındaki katılım blokeleri de iade edildi.' : ''}</Text>
+        <Text style={styles.closureBody}>{money(item.price)} test bakiyene iade edildi.{item.listing_id ? ' Maçına katılanların ücretleri de iade edildi.' : ''}</Text>
       </View>
     </View>)}
     {records.length === 0 && (active
       ? <EmptyState icon="calendar" title="Yaklaşan rezervasyon yok"
-        description="Bir tesiste boş saat seçtiğinde rezervasyonun burada görünür. Saati takım ilanına da dönüştürebilirsin.">
+        description="Bir tesiste boş saat seçtiğinde rezervasyonun burada görünür. Sonra eksik oyuncuların için maç açabilirsin.">
         <Button label="Boş saatleri gör" onPress={openFacilities} />
       </EmptyState>
       : <EmptyState icon="clock" title="Geçmiş rezervasyon yok" description="Oynadığın ve iptal ettiğin saatler burada listelenir." />)}
@@ -118,8 +118,8 @@ export function Reservations({ facilities, upcoming, history, now, busy, openFac
             </View>
             <View style={styles.actions}>
               {item.listing_id
-                ? <Button label="İlanlarımı gör" disabled={busy} onPress={openListings} />
-                : <Button label="İlan aç" disabled={busy} onPress={() => createListing(item)} />}
+                ? <Button label="Maçı gör" disabled={busy} onPress={() => openMatch(item.listing_id!)} />
+                : <Button label="Oyuncu bul" disabled={busy} onPress={() => createListing(item)} />}
               {canCancel && <Button label="Rezervasyonu iptal et" secondary disabled={busy} onPress={() => cancel(item)} />}
             </View>
             <CalendarFeedback id={item.id} feedback={calendar.feedback} />

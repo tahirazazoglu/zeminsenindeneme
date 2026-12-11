@@ -1,6 +1,6 @@
 import Feather from '@expo/vector-icons/Feather'
 import { useCallback, useEffect, useState, type ComponentRef } from 'react'
-import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
+import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import { dayKey, dayLabel, endOfSlot, money, preferredSport, timeLabel, type Facility, type Slot } from '@zemin/pilot'
 import { Disclosure, EmptyState } from './student-controls'
 import { color, displayFont } from './theme'
@@ -89,6 +89,8 @@ export function FacilityBooking({ facilities, selection, fixed, openMap, openLis
 }) {
   const { fontScale } = useWindowDimensions()
   const [showFacilities, setShowFacilities] = useState(false)
+  // Many facilities: choose a sport first, then facilities are listed soonest free hour first.
+  const [sport, setSport] = useState<string>()
   const [onlyAvailable, setOnlyAvailable] = useState(false)
   useEffect(() => { if (alertFocusSlot) setOnlyAvailable(false) }, [alertFocusSlot])
   const { facility, nextAvailable, days, currentDay, daySlots, selected, selectFacility, selectDay, selectSlot } = selection
@@ -102,14 +104,36 @@ export function FacilityBooking({ facilities, selection, fixed, openMap, openLis
   const cancellation = cancelMinutes === 0
     ? 'Başlangıca kadar iptal edebilirsin.'
     : `En geç başlangıçtan ${cutoff} önce iptal edebilirsin.`
-  const topFacilities = facilities.slice(0, 3)
-  const pickerFacilities = showFacilities ? facilities : topFacilities.some(item => item.id === facility.id)
+  const sportName = (item: Facility) => item.sport.trim()
+  const sportNames = Array.from(new Set(facilities.map(sportName))).sort((a, b) => a.localeCompare(b, 'tr'))
+  const soonest = (item: Facility) => {
+    const next = nextAvailable.get(item.id)
+    return next ? Date.parse(next.starts_at) : Number.POSITIVE_INFINITY
+  }
+  const ranked = facilities.filter(item => !sport || sportName(item) === sport).sort((a, b) => soonest(a) - soonest(b))
+  const topFacilities = ranked.slice(0, 3)
+  const pickerFacilities = showFacilities || sport ? ranked : topFacilities.some(item => item.id === facility.id) || ranked.length <= 3
     ? topFacilities : [...topFacilities.slice(0, 2), facility]
   const availableCount = daySlots.filter(slot => !slot.booked).length
   const canFilter = availableCount > 0 && availableCount < daySlots.length
   const visibleSlots = onlyAvailable && canFilter ? daySlots.filter(slot => !slot.booked) : daySlots
 
   return <View style={styles.layout}>
+    {!fixed && sportNames.length > 2 && <ScrollView horizontal showsHorizontalScrollIndicator={false}
+      accessibilityRole="radiogroup" accessibilityLabel="Spor" contentContainerStyle={styles.sportRow} style={styles.sportScroll}>
+      {[undefined, ...sportNames].map(name => {
+        const chosen = sport === name
+        return <Pressable key={name ?? 'all'} accessibilityRole="radio" aria-checked={chosen}
+          onPress={() => {
+            setSport(name)
+            const first = facilities.filter(item => !name || sportName(item) === name).sort((a, b) => soonest(a) - soonest(b))[0]
+            if (name && first && sportName(facility) !== name) selectFacility(first.id)
+          }}
+          style={({ pressed }) => [styles.sportChip, chosen && styles.sportChipActive, pressed && styles.pressed]}>
+          <Text style={[styles.sportChipText, chosen && styles.sportChipTextActive]}>{name ?? 'Tümü'}</Text>
+        </Pressable>
+      })}
+    </ScrollView>}
     {!fixed && facilities.length > 1 && <View style={styles.facilityPicker}>
       <View accessibilityRole="radiogroup" accessibilityLabel="Rezervasyon tesisi">
         {pickerFacilities.map(item => {
@@ -131,7 +155,7 @@ export function FacilityBooking({ facilities, selection, fixed, openMap, openLis
             </Pressable>
           })}
       </View>
-      {facilities.length > 3 && <Pressable accessibilityRole="button" aria-expanded={showFacilities}
+      {!sport && ranked.length > 3 && <Pressable accessibilityRole="button" aria-expanded={showFacilities}
         accessibilityLabel={showFacilities ? 'Daha az tesis göster' : 'Rezervasyon yapılabilen tüm tesisleri gör'}
         onPress={() => setShowFacilities(!showFacilities)} style={styles.showFacilities}>
         <Text style={styles.facilityOptionText}>{showFacilities ? 'Daha az' : 'Tüm tesisler'}</Text>
@@ -261,6 +285,12 @@ export function BookingDock({ slot, balance, busy, onContinue, openWallet }: { s
 
 const styles = StyleSheet.create({
   layout: { gap: 12 },
+  sportScroll: { marginHorizontal: -16, flexGrow: 0 },
+  sportRow: { gap: 8, paddingHorizontal: 16 },
+  sportChip: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 20, borderWidth: 1, borderColor: color.line, backgroundColor: color.surface, userSelect: 'none' },
+  sportChipActive: { backgroundColor: color.action, borderColor: color.action },
+  sportChipText: { color: color.ink, fontSize: 14, fontWeight: '700' },
+  sportChipTextActive: { color: color.surface },
   facilityPicker: { backgroundColor: color.surface, borderWidth: 1, borderColor: color.line, borderRadius: 10, overflow: 'hidden' },
   facilityOption: { paddingHorizontal: 9, paddingVertical: 9, minHeight: 59, flexDirection: 'row',
     alignItems: 'center', gap: 7, borderBottomWidth: 1, borderBottomColor: color.line },

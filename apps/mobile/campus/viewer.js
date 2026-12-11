@@ -78,7 +78,10 @@
       marker.element.setAttribute('aria-label', offer.name + (offer.sponsored ? ' · Sponsorlu' : ''))
       marker.element.setAttribute('aria-pressed', String(active))
       marker.element.style.zIndex = active ? '3' : offer.sponsored ? '2' : '1'
-      marker.label.hidden = !offer.sponsored
+      // With many businesses the labels piled up over the map. Sponsored markers keep an outline; the word
+      // shows on the selected one and in the selection card below the map.
+      marker.label.hidden = !(offer.sponsored && active)
+      marker.element.classList.toggle('sponsored', offer.sponsored)
       if (!marker.coordinate || marker.coordinate[0] !== offer.coordinate[0] || marker.coordinate[1] !== offer.coordinate[1]) {
         marker.coordinate = offer.coordinate
         marker.move?.(offer.coordinate)

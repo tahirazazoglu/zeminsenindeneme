@@ -104,7 +104,7 @@ export function useBookingFlow({ act, refresh, data, refreshSlotAlerts, clearSlo
       actionLabel: 'İptali onayla',
       details: [
         { label: 'Test bakiyesine iade', value: money(item.price) },
-        ...(item.listing_id ? [{ label: 'Takım ilanı', value: 'Bağlı ilan kapanır, açık başvuru blokeleri iade edilir.' }] : []),
+        ...(item.listing_id ? [{ label: 'Maçın', value: 'Bu rezervasyona bağlı maç kapanır; katılanların ve bekleyenlerin ücretleri iade edilir.' }] : []),
       ],
       run: () => act('cancel', { id: item.id }),
     })
