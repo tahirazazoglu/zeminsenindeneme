@@ -75,10 +75,11 @@ assert.equal(await change(student, 'reserve', { id: slot, price: facility.price 
 assert.equal((await dashboard(student)).balance, studentData.balance - facility.price)
 assert.ok((await dashboard(staff)).reservations.some(item => item.id === booking))
 const listing = await change(student, 'create_listing', {
-  id: booking, capacity: 1, price: 5000, description: 'Yerel pilot akış testi',
+  id: booking, capacity: 1, price: 5000, description: 'Yerel pilot akış testi', approval: true,
 })
 const request = await change(member, 'apply', { id: listing })
 assert.equal((await dashboard(member)).balance, memberBalance - 5000)
+assert.equal((await dashboard(member)).applications.find(item => item.id === request).status, 'pending')
 await change(student, 'decide', { id: request, accepted: true })
 assert.equal((await dashboard(student)).listings.find(item => item.id === listing).filled, 1)
 await change(student, 'cancel', { id: booking })
