@@ -10,6 +10,7 @@ import { SlotAlertPanel } from '../components/slot-alert-panel'
 import { useSlotAlerts } from '../components/use-slot-alerts'
 import { changeSlotPush, slotPushAvailable } from '../components/slot-push'
 import { useTeamInbox } from '../components/use-team-inbox'
+import { MySummary } from '../components/my-summary'
 import { CampusNetwork, FindPlayersSheet, MatchSheet, busyHours, type ComposerState, type NetworkSection } from '../components/campus-network'
 import { BottomSheet } from '../components/bottom-sheet'
 import { BookedNotice, Reservations } from '../components/reservations'
@@ -427,7 +428,7 @@ export default function StudentApp() {
             account={profileButton || undefined}
             notice={studentReady && upcoming[0] && !mapFromListing ? <NextMatch reservation={upcoming[0]} now={now}
               mapKey={data?.facilities.find(item => item.id === upcoming[0].facility)?.campus_map_key}
-              openMap={openFacilityMap} openDetails={() => setTab('Rezervasyonlar')} /> : undefined}
+              openMap={openFacilityMap} openDetails={() => setTab('Benim')} /> : undefined}
             onSignIn={client && member === null ? () => setSignInTarget('Harita') : undefined}
             signInLabel={demoMode ? 'Demoyu aç' : undefined}
           />
@@ -489,7 +490,11 @@ export default function StudentApp() {
               </View>}
 
 
-              {tab === 'Rezervasyonlar' && <Reservations facilities={data.facilities} upcoming={upcoming} history={history} now={now}
+              {tab === 'Benim' && <MySummary balance={data.balance}
+                matches={data.applications.filter(item => item.mine && (item.status === 'pending' || item.status === 'accepted')).length
+                  + data.listings.filter(item => item.mine && item.status === 'open' && Date.parse(item.starts_at) > now).length}
+                openWallet={openWallet} openMatches={() => openNetwork('Maçlarım')} />}
+              {tab === 'Benim' && <Reservations facilities={data.facilities} upcoming={upcoming} history={history} now={now}
                 busy={busy || !!confirmation} openFacilities={() => openBooking()}
                 openMap={openFacilityMap}
                 createListing={item => setComposer(item)}

@@ -371,13 +371,13 @@ try {
   )).rows
   assert.deepEqual(await studentReservations(), [])
   await confirm.click()
-  // The booking finishes where it started: the sheet offers the next steps, then Rezervasyonlar lists it.
+  // The booking finishes where it started: the sheet offers the next steps, then Benim lists it.
   await page.getByText(new RegExp('^Rezervasyonun hazır: ' + tennis.name)).waitFor()
   assert.equal(await nav.getByRole('tab', { name: 'Harita', exact: true }).getAttribute('aria-selected'), 'true')
   await page.getByRole('button', { name: 'Tamam', exact: true }).click()
   assert.equal(await page.getByRole('dialog').count(), 0)
-  await nav.getByRole('tab', { name: 'Rezervasyonlar', exact: true }).click()
-  await page.getByRole('heading', { name: 'Rezervasyonlar', exact: true }).waitFor()
+  await nav.getByRole('tab', { name: 'Benim', exact: true }).click()
+  await page.getByRole('heading', { name: 'Benim', exact: true }).waitFor()
   assert.equal((await studentReservations()).length, 1)
   const ticket = page.getByRole('heading', { name: tennis.name, exact: true }).locator('xpath=../..')
   const calendarDownload = page.waitForEvent('download')
@@ -439,7 +439,7 @@ try {
   await page.getByText('Değişiklikler kaydedilmedi', { exact: true }).waitFor()
   await page.getByRole('button', { name: 'Düzenlemeye dön', exact: true }).click()
   assert.equal(await facultyField.inputValue(), 'Kaydedilmemiş değişiklik')
-  await nav.getByRole('tab', { name: 'Rezervasyonlar', exact: true }).click()
+  await nav.getByRole('tab', { name: 'Benim', exact: true }).click()
   await page.getByRole('button', { name: 'Değişiklikleri bırak', exact: true }).click()
   await page.getByRole('button', { name: /kişisel bilgiler ve ayarlar/ }).click()
   await page.getByRole('button', { name: 'Akademik bilgiler', exact: true }).click()

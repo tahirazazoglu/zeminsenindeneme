@@ -4,11 +4,11 @@ import type { ComponentProps } from 'react'
 import type { useTabKeyboard } from './tab-keyboard'
 import { color } from './theme'
 
-export const studentTabs = ['Harita', 'Maçlar', 'Rezervasyonlar', 'Fırsatlar'] as const
+export const studentTabs = ['Harita', 'Maçlar', 'Benim', 'Fırsatlar'] as const
 export type StudentTab = typeof studentTabs[number]
 
 const tabIcons = {
-  Rezervasyonlar: 'calendar',
+  Benim: 'calendar',
   Harita: 'map',
   Fırsatlar: 'tag',
   'Maçlar': 'users',
