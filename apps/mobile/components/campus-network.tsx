@@ -154,7 +154,11 @@ export function CampusNetwork({ renderHeader, inbox, facilityFilter, sharedId, c
   const activeSport = explore && selectedSport && availableSports.has(selectedSport) ? selectedSport : undefined
   // A day whose last open match disappeared no longer filters anything.
   const activeDay = explore && selectedDay && availableDays.has(selectedDay) ? selectedDay : undefined
-  const upcomingItems = visible.filter(item => isOpen(item, now)
+  // In Maçlarım, matches the student was turned down for or left are kept apart from the ones they are in.
+  const closedRequest = (item: Listing) => mine && !item.mine
+    && ['rejected', 'withdrawn', 'refunded', 'expired'].includes(myRequests.get(item.id)?.status ?? '')
+  const endedRequests = mine ? visible.filter(item => isOpen(item, now) && closedRequest(item)) : []
+  const upcomingItems = visible.filter(item => isOpen(item, now) && !closedRequest(item)
     && (!activeSport || sportLabel(item) === activeSport)
     && (!activeDay || dayKey(item.starts_at) === activeDay))
   const preferred = (item: Listing) => {
@@ -212,7 +216,7 @@ export function CampusNetwork({ renderHeader, inbox, facilityFilter, sharedId, c
       </Pressable>
     </View>}
     {sharedId && upcomingItems.length === 0 && <EmptyState icon="users" title="Bu maç artık açık değil" />}
-    {!sharedId && upcomingItems.length === 0 && past.length === 0 && <EmptyState icon="users" title={emptyLabel}
+    {!sharedId && upcomingItems.length === 0 && past.length === 0 && endedRequests.length === 0 && <EmptyState icon="users" title={emptyLabel}
       description={mine ? 'Açtığın, katıldığın ve katılmak istediğin maçlar burada toplanır.'
         : 'Rezervasyonun varsa oyuncu arayarak kendi maçını açabilirsin.'}>
       {activeSport || activeDay ? <Button label="Filtreleri temizle" secondary onPress={clearFilters} />
@@ -224,6 +228,9 @@ export function CampusNetwork({ renderHeader, inbox, facilityFilter, sharedId, c
       now={now} balance={balance} busy={busy} clash={taken.has(item.starts_at)} open={() => openMatch(item.id)} join={() => apply(item)} />)}
     {upcomingItems.length > limit && <Button label={`Daha fazla maç göster (${upcomingItems.length - limit})`} secondary
       onPress={() => setLimit(current => current + pageSize)} />}
+    {endedRequests.length > 0 && <Text accessibilityRole="header" style={styles.historyTitle}>Katılamadığın maçlar</Text>}
+    {endedRequests.map(item => <MatchCard key={item.id} item={item} request={myRequests.get(item.id)} waiting={0} unread={0}
+      sport={sportLabel(item)} now={now} balance={balance} busy={busy} clash={false} open={() => openMatch(item.id)} join={() => apply(item)} />)}
     {past.length > 0 && <Text accessibilityRole="header" style={styles.historyTitle}>Geçmiş maçlar</Text>}
     {past.map(item => <MatchCard key={item.id} item={item} request={myRequests.get(item.id)} waiting={0} unread={0}
       sport={sportLabel(item)} now={now} balance={balance} busy={busy} clash={taken.has(item.starts_at)} open={() => openMatch(item.id)} join={() => apply(item)} />)}

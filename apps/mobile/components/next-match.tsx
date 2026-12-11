@@ -40,8 +40,9 @@ export function NextMatch({ reservation, now, mapKey, openMap, openDetails }: {
     <View style={styles.copy} accessible accessibilityLabel={summary}>
       <Text style={styles.eyebrow}>Sıradaki maçın{remaining ? ` · ${remaining}` : ''}</Text>
       <Text style={styles.title} numberOfLines={1}>{reservation.facility_name}</Text>
-      <Text style={styles.meta}>{when(reservation.starts_at, now)}
-        {cancellable ? ` · İptal için son: ${when(deadline, now)}` : ' · İptal süresi geçti'}</Text>
+      {/* One line each, so the card does not eat the map on small phones; the full text is in the label. */}
+      <Text style={styles.meta} numberOfLines={1}>{when(reservation.starts_at, now)}</Text>
+      <Text style={styles.meta} numberOfLines={1}>{cancellable ? `İptal için son: ${when(deadline, now)}` : 'İptal süresi geçti'}</Text>
     </View>
     <View style={styles.actions}>
       {mapKey && <Pressable accessibilityRole="button" accessibilityLabel={`${reservation.facility_name} haritada gör`}

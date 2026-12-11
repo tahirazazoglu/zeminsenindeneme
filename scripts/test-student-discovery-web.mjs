@@ -69,6 +69,20 @@ try {
   originalPreferences = (await db.query('select sports from pilot.student_details where member=$1', [viewer])).rows[0]
   await db.query('begin')
   try {
+    // On a busy local stack the viewer may already play at a fixture's hour; move the fixture to a free one.
+    const { rows: busy } = await db.query(`select s.starts_at from pilot.reservations r join pilot.slots s on s.id = r.slot
+      where r.student = $1 and r.status = 'confirmed'
+      union select s.starts_at from pilot.applications a join pilot.listings l on l.id = a.listing
+        join pilot.reservations r on r.id = l.reservation join pilot.slots s on s.id = r.slot
+      where a.student = $1 and a.status in ('pending','accepted')`, [viewer])
+    const busyHours = new Set(busy.map(row => Math.floor(row.starts_at.getTime() / 3_600_000)))
+    const thisHour = Math.floor(Date.now() / 3_600_000)
+    let previous = 0
+    for (const item of fixtures) {
+      item.after = Math.max(item.after, previous + 1)
+      while (busyHours.has(thisHour + item.after)) item.after += 1
+      previous = item.after
+    }
     for (const item of fixtures) {
       await db.query('insert into pilot.facilities(id,name,sport,price) values($1,$2,$3,500)', [item.facility,item.name,item.sport])
       item.startsAt = (await db.query(`insert into pilot.slots(id,facility,starts_at)
