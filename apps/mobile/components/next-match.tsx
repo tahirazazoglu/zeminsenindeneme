@@ -34,15 +34,17 @@ export function NextMatch({ reservation, now, mapKey, openMap, openDetails }: {
   const remaining = countdown(reservation.starts_at, now)
   const deadline = cancellationDeadline(reservation.starts_at, reservation.cancel_minutes)
   const cancellable = Date.parse(deadline) > now
+  // Only a deadline that is close is worth a line on the map; the rest is in the details.
+  const deadlineSoon = cancellable && Date.parse(deadline) - now < 6 * 3600_000
   const summary = `Sıradaki maçın: ${reservation.facility_name}, ${when(reservation.starts_at, now)}${remaining ? `, ${remaining}` : ''}`
+    + (cancellable ? `. İptal için son: ${when(deadline, now)}` : '. İptal süresi geçti')
 
+  // Two lines by default, so the card leaves the map visible on small phones.
   return <View style={styles.card} accessible={false}>
     <View style={styles.copy} accessible accessibilityLabel={summary}>
-      <Text style={styles.eyebrow}>Sıradaki maçın{remaining ? ` · ${remaining}` : ''}</Text>
+      <Text style={styles.eyebrow} numberOfLines={1}>Sıradaki maçın · {when(reservation.starts_at, now)}{remaining ? ` · ${remaining}` : ''}</Text>
       <Text style={styles.title} numberOfLines={1}>{reservation.facility_name}</Text>
-      {/* One line each, so the card does not eat the map on small phones; the full text is in the label. */}
-      <Text style={styles.meta} numberOfLines={1}>{when(reservation.starts_at, now)}</Text>
-      <Text style={styles.meta} numberOfLines={1}>{cancellable ? `İptal için son: ${when(deadline, now)}` : 'İptal süresi geçti'}</Text>
+      {deadlineSoon && <Text style={styles.meta} numberOfLines={1}>İptal için son: {when(deadline, now)}</Text>}
     </View>
     <View style={styles.actions}>
       {mapKey && <Pressable accessibilityRole="button" accessibilityLabel={`${reservation.facility_name} haritada gör`}
