@@ -410,6 +410,40 @@ try {
   await db.query("update pilot.applications set status = 'expired' where id = $1", [drifting.id])
   console.log('Operasyon sağlığı testleri geçti: operatör kapsamı, gecikmiş mutabakat, bildirim kuyruğu ve defter tutarlılığı.')
 
+  await db.query(await readFile('supabase/migrations/20261211000200_match_join.sql', 'utf8'))
+  {
+    // Two new courts, so earlier tests' bookings and per-facility limits do not interfere.
+    const [north, south] = (await db.query("insert into pilot.facilities(name,sport,price) values ('Saha K','Futbol',20000),('Saha G','Futbol',20000) returning id")).rows
+    const hour = offset => `date_trunc('hour', now()) + interval '${offset} hours'`
+    const slotAt = async (court, offset) => (await db.query(`insert into pilot.slots(facility,starts_at) values ($1, ${hour(offset)}) returning id`, [court.id])).rows[0].id
+    const statusOf = async (connection, listingId) => (await dashboard(connection)).applications.find(item => item.listing === listingId && item.mine)?.status
+    const [northEarly, southEarly, northLate] = [await slotAt(north, 30), await slotAt(south, 30), await slotAt(north, 31)]
+
+    const aBooking = await action(a, 'reserve', { id: northEarly, price: 20000 })
+    await assert.rejects(action(a, 'create_listing', { id: aBooking, description: 'Maç', capacity: 2, price: 5000, approval: 'evet' }), /INVALID_INPUT/)
+    const direct = await action(a, 'create_listing', { id: aBooking, description: 'Maç', capacity: 2, price: 5000 })
+    assert.equal((await dashboard(a)).listings.find(item => item.id === direct).approval, false)
+    await action(b, 'apply', { id: direct })
+    assert.equal(await statusOf(b, direct), 'accepted', 'Onay istemeyen maça katılım hemen kabul edilmeli.')
+
+    // c's own booking at the same hour blocks joining a's match; b, already in a's match, cannot join c's.
+    const cBooking = await action(c, 'reserve', { id: southEarly, price: 20000 })
+    await assert.rejects(action(c, 'apply', { id: direct }), /TIME_CONFLICT/)
+    const clash = await action(c, 'create_listing', { id: cBooking, description: 'Maç', capacity: 1, price: 5000 })
+    await assert.rejects(action(b, 'apply', { id: clash }), /TIME_CONFLICT/)
+
+    // An approval listing keeps requests pending; accepting the last place releases the others.
+    const cLate = await action(c, 'reserve', { id: northLate, price: 20000 })
+    const approval = await action(c, 'create_listing', { id: cLate, description: 'Maç', capacity: 1, price: 5000, approval: true })
+    const bRequest = await action(b, 'apply', { id: approval })
+    await action(a, 'apply', { id: approval })
+    assert.deepEqual([await statusOf(b, approval), await statusOf(a, approval)], ['pending', 'pending'])
+    await action(c, 'decide', { id: bRequest, accepted: true })
+    assert.deepEqual([await statusOf(b, approval), await statusOf(a, approval)], ['accepted', 'rejected'])
+    assert.equal((await health(staff)).ledger_drift, 0)
+  }
+  console.log('Maça katılım testleri geçti: doğrudan katılım, onaylı katılım, aynı saat çakışması ve defter tutarlılığı.')
+
   async function actionForSameActor(id) {
     const connection = await connect()
     await login(connection, owner === a ? actor.a : actor.b)

@@ -10,7 +10,9 @@ export type Reservation = {
   /** Accepted teammates, only for staff. */
   team: string[] | null
 }
-export type Listing = { id: string; reservation: string; facility_id: string; facility_name: string; starts_at: string; owner_name: string; description: string; capacity: number; filled: number; price: number; mine: boolean; status: 'open' | 'cancelled' | 'settled' }
+export type Listing = { id: string; reservation: string; facility_id: string; facility_name: string; starts_at: string; owner_name: string; description: string; capacity: number; filled: number; price: number; mine: boolean; status: 'open' | 'cancelled' | 'settled'
+  /** True when the owner accepts each player; otherwise players join directly while places remain. */
+  approval: boolean }
 export type Application = { id: string; listing: string; student_name: string; price: number; mine: boolean; status: 'pending' | 'accepted' | 'rejected' | 'refunded' | 'expired' | 'settled' | 'withdrawn' }
 export type Dashboard = {
   profile: { id: string; name: string; role: 'student' | 'staff' }
@@ -31,7 +33,7 @@ export type Operations = {
   publish_slot: { id: string; published: boolean }
   reserve: { id: string; price: number }
   cancel: { id: string }
-  create_listing: { id: string; capacity: number; price: number; description: string }
+  create_listing: { id: string; capacity: number; price: number; description: string; approval?: boolean }
   apply: { id: string }
   withdraw: { id: string }
   decide: { id: string; accepted: boolean }
@@ -73,6 +75,7 @@ export const messages: Record<string, string> = {
   CANCELLATION_CLOSED: 'İptal süresi geçti.',
   ALREADY_EXISTS: 'Bu kayıt zaten var.',
   LISTING_FULL: 'İlan kontenjanı doldu.',
+  TIME_CONFLICT: 'Bu saatte başka bir rezervasyon veya maç var.',
   REQUEST_REUSED: 'İşlem kimliği başka bir istek için kullanıldı.',
   BOOKING_LIMIT: 'Bu tesiste aynı anda tutabileceğin rezervasyon sınırına ulaştın.',
   LISTING_PRICE_LIMIT: 'Kişi başı tutar, saha ücretinin oyunculara düşen payını ve 5 TL hizmet bedelini aşamaz.',
@@ -92,6 +95,8 @@ export const studentMessages: Record<string, string> = {
   INVALID_INPUT: 'Girdiğin bilgileri kontrol et.',
   PRICE_CHANGED: 'Tesis ücreti değişti. Saati yenileyip tekrar seç.',
   INSUFFICIENT_BALANCE: 'Test bakiyen yetersiz.',
+  LISTING_FULL: 'Maçta boş yer kalmadı.',
+  TIME_CONFLICT: 'Bu saatte başka bir maçın veya rezervasyonun var.',
   LOAD_FAILED: 'Veriler yüklenemedi. Yeniden dene.',
   RATE_LIMITED: 'Çok sık deneme yapıldı. Biraz bekleyip tekrar dene.',
   CONNECTION_FAILED: 'Bağlantı kurulamadı. Yeniden dene.',

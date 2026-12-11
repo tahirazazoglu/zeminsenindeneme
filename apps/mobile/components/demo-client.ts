@@ -21,18 +21,18 @@ export function createDemoClient() {
     id: `${facility.id}-${offset}-${time}`, facility: facility.id, facility_name: facility.name,
     starts_at: slotStart(offset, time),
     price: facility.price, published: true,
-    booked: (offset === 0 && time === 17) || (offset === practice.offset && time === practice.time && facility.id === facilities[1].id),
+    booked: (offset === 0 && time === 17) || (offset === 0 && time === 18 && facility.id === facilities[1].id) || (offset === practice.offset && time === practice.time && facility.id === facilities[1].id),
   })))).flat()
   const listings: Listing[] = [
     { id: 'demo-match', reservation: 'demo-match-booking', facility_id: facilities[0].id, facility_name: facilities[0].name,
       starts_at: slots[2].starts_at, owner_name: 'Ece D.', description: 'Akşam maçına iki oyuncu arıyoruz. Her seviyeye açık.',
-      capacity: 2, filled: 0, price: 8000, mine: false, status: 'open' },
+      capacity: 2, filled: 0, price: 8000, mine: false, status: 'open', approval: false },
     { id: 'demo-tennis-team', reservation: 'demo-team-booking', facility_id: facilities[1].id, facility_name: facilities[1].name,
-      starts_at: slots[3].starts_at, owner_name: 'Can K.', description: 'Çiftler tenisi için bir oyuncu arıyoruz.',
-      capacity: 2, filled: 1, price: 3500, mine: false, status: 'open' },
+      starts_at: slotStart(0, 18), owner_name: 'Can K.', description: 'Çiftler tenisi için bir oyuncu arıyoruz.',
+      capacity: 2, filled: 1, price: 3500, mine: false, status: 'open', approval: false },
     { id: 'demo-tennis-practice', reservation: 'demo-practice-booking', facility_id: facilities[1].id, facility_name: facilities[1].name,
       starts_at: slotStart(practice.offset, practice.time), owner_name: 'Selin A.',
-      description: 'Akşam antrenmanı için bir tenis partneri arıyorum.', capacity: 1, filled: 0, price: 5000, mine: false, status: 'open' },
+      description: 'Akşam antrenmanı için bir tenis partneri arıyorum.', capacity: 1, filled: 0, price: 5000, mine: false, status: 'open', approval: true },
   ]
   const data: Dashboard = {
     profile: { id: studentId, name: 'Deniz Yılmaz', role: 'student' }, balance: 150000, preferred_sports: ['football'],
@@ -108,15 +108,24 @@ export function createDemoClient() {
       reservation.listing_id = `listing-${listings.length + 1}`
       listings.push({ id: reservation.listing_id, reservation: id, facility_id: reservation.facility, facility_name: reservation.facility_name,
         starts_at: reservation.starts_at, owner_name: data.profile.name, description: String(payload.description),
-        capacity: Number(payload.capacity), filled: 0, price: Number(payload.price), mine: true, status: 'open' })
+        capacity: Number(payload.capacity), filled: 0, price: Number(payload.price), mine: true, status: 'open', approval: payload.approval === true })
       return success({ id: reservation.listing_id })
     }
     if (operation === 'apply') {
       const listing = listings.find(item => item.id === id && !item.mine && item.status === 'open')
       if (!listing || data.applications.some(item => item.listing === id)) return failure('NOT_FOUND')
+      if (listing.filled >= listing.capacity) return failure('LISTING_FULL')
+      const busyAt = new Set([
+        ...data.reservations.filter(item => item.status === 'confirmed').map(item => item.starts_at),
+        ...data.applications.filter(item => item.mine && (item.status === 'pending' || item.status === 'accepted'))
+          .map(item => listings.find(other => other.id === item.listing)?.starts_at),
+      ])
+      if (busyAt.has(listing.starts_at)) return failure('TIME_CONFLICT')
       if (data.balance < listing.price) return failure('INSUFFICIENT_BALANCE')
       const application = `application-${data.applications.length + 1}`
-      data.applications.push({ id: application, listing: id, student_name: data.profile.name, price: listing.price, mine: true, status: 'pending' })
+      data.applications.push({ id: application, listing: id, student_name: data.profile.name, price: listing.price, mine: true,
+        status: listing.approval ? 'pending' : 'accepted' })
+      if (!listing.approval) listing.filled += 1
       movement('application_hold', -listing.price)
       threads.set(application, { application, other_name: listing.owner_name, facility_name: listing.facility_name,
         starts_at: listing.starts_at, writable: true, messages: [] })
