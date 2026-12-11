@@ -494,6 +494,9 @@ export default function StudentApp() {
                 matches={data.applications.filter(item => item.mine && (item.status === 'pending' || item.status === 'accepted')).length
                   + data.listings.filter(item => item.mine && item.status === 'open' && Date.parse(item.starts_at) > now).length}
                 openWallet={openWallet} openMatches={() => openNetwork('Maçlarım')} />}
+              {/* Followed hours belong with the student's own things too; the same panel stays in Saat ayırt. */}
+              {tab === 'Benim' && client && member && <SlotAlertPanel alerts={slotAlerts} client={client} member={member}
+                openSlot={id => void openSlotAlert(id)} />}
               {tab === 'Benim' && <Reservations facilities={data.facilities} upcoming={upcoming} history={history} now={now}
                 busy={busy || !!confirmation} openFacilities={() => openBooking()}
                 openMap={openFacilityMap}

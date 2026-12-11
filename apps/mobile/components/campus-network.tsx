@@ -1,5 +1,5 @@
 import Feather from '@expo/vector-icons/Feather'
-import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
+import { Fragment, useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import {
   dayKey, dayLabel, endOfSlot, listingServiceFee, maxListingPrice, money, timeLabel,
@@ -223,9 +223,17 @@ export function CampusNetwork({ renderHeader, inbox, facilityFilter, sharedId, c
         : facilityFilter ? <Button label="Tüm açık maçlar" secondary onPress={clearFacilityFilter} />
           : mine ? <Button label="Açık maçlara bak" secondary onPress={() => switchSection('Açık maçlar')} /> : null}
     </EmptyState>}
-    {upcomingItems.slice(0, limit).map(item => <MatchCard key={item.id} item={item} request={myRequests.get(item.id)}
-      waiting={waiting.get(item.id) ?? 0} unread={unreadByListing.get(item.id) ?? 0} sport={sportLabel(item)}
-      now={now} balance={balance} busy={busy} clash={taken.has(item.starts_at)} open={() => openMatch(item.id)} join={() => apply(item)} />)}
+    {upcomingItems.slice(0, limit).map((item, index, shown) => {
+      // In Açık maçlar a heading marks each new hour, so a busy evening reads as a timetable, not a wall of cards.
+      const slot = `${dayLabel(item.starts_at)} · ${timeLabel(item.starts_at)}`
+      const heading = explore && (index === 0 || slot !== `${dayLabel(shown[index - 1]!.starts_at)} · ${timeLabel(shown[index - 1]!.starts_at)}`)
+      return <Fragment key={item.id}>
+        {heading && <Text accessibilityRole="header" style={styles.hourHeading}>{slot}</Text>}
+        <MatchCard item={item} request={myRequests.get(item.id)}
+          waiting={waiting.get(item.id) ?? 0} unread={unreadByListing.get(item.id) ?? 0} sport={sportLabel(item)}
+          now={now} balance={balance} busy={busy} clash={taken.has(item.starts_at)} open={() => openMatch(item.id)} join={() => apply(item)} />
+      </Fragment>
+    })}
     {upcomingItems.length > limit && <Button label={`Daha fazla maç göster (${upcomingItems.length - limit})`} secondary
       onPress={() => setLimit(current => current + pageSize)} />}
     {endedRequests.length > 0 && <Text accessibilityRole="header" style={styles.historyTitle}>Katılamadığın maçlar</Text>}
@@ -660,6 +668,7 @@ const styles = StyleSheet.create({
   chipLabelActive: { color: color.surface },
   facilityFilter: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: color.line, paddingLeft: 12, borderRadius: 10, backgroundColor: color.tint },
   filterClose: { width: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+  hourHeading: { color: color.muted, fontSize: 14, fontWeight: '800', marginTop: 4 },
   historyTitle: { color: color.muted, fontFamily: displayFont, fontSize: 22, marginTop: 6 },
   card: { borderRadius: 14, borderWidth: 1, borderColor: color.line, backgroundColor: color.surface, overflow: 'hidden' },
   cardPast: { backgroundColor: color.paper },
