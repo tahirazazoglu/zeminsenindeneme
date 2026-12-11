@@ -40,9 +40,7 @@ export type Operations = {
 }
 
 const moneyFormat = new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY' })
-const dateFormat = new Intl.DateTimeFormat('tr-TR', { timeZone: 'Europe/Istanbul', dateStyle: 'medium', timeStyle: 'short' })
 export const money = (amount: number) => moneyFormat.format(amount / 100)
-export const dateTime = (value: string) => dateFormat.format(new Date(value))
 
 const istanbul = 'Europe/Istanbul'
 const calendarDate = new Intl.DateTimeFormat('sv-SE', { timeZone: istanbul, year: 'numeric', month: '2-digit', day: '2-digit' })
@@ -52,6 +50,8 @@ const clockLabel = new Intl.DateTimeFormat('tr-TR', { timeZone: istanbul, hour: 
 export const dayKey = (value: string) => calendarDate.format(new Date(value))
 export const dayLabel = (value: string) => calendarLabel.format(new Date(value))
 export const timeLabel = (value: string) => clockLabel.format(new Date(value))
+/** One date-and-time style everywhere: "12 Ara Cmt · 10:00", the same as slot and match labels. */
+export const dateTime = (value: string) => `${dayLabel(value)} · ${timeLabel(value)}`
 export const endOfSlot = (value: string) => new Date(Date.parse(value) + 60 * 60 * 1000).toISOString()
 
 /** Service fee kept per accepted teammate, in kuruş. */
