@@ -35,18 +35,18 @@ export function Wallet({ data, openApplications }: { data: Dashboard; openApplic
       <View style={styles.balanceDivider}>
         <View style={styles.holdLabel}>
           <Feather name="lock" size={15} color={color.onDark} aria-hidden />
-          <Text style={styles.balanceLabel}>Bloke</Text>
+          <Text style={styles.balanceLabel}>Maçlar için ayrıldı</Text>
         </View>
         <Text style={styles.heldTotal}>{money(heldTotal)}</Text>
       </View>
     </View>
 
     {held.length > 0 && <View style={styles.stack}>
-      <Text accessibilityRole="header" style={styles.heading}>Açık blokeler</Text>
+      <Text accessibilityRole="header" style={styles.heading}>Maçlar için ayrılan</Text>
       <View style={styles.list}>
         {held.map(request => <View style={styles.line} key={request.id}>
           <View style={styles.lineCopy}>
-            <Text style={styles.lineTitle}>{listings.get(request.listing)?.facility_name ?? 'Katılım blokesi'}</Text>
+            <Text style={styles.lineTitle}>{listings.get(request.listing)?.facility_name ?? 'Maç katılımı'}</Text>
             <Text style={styles.muted}>{applicationLabels[request.status]}</Text>
           </View>
           <Text style={styles.value}>{money(request.price)}</Text>

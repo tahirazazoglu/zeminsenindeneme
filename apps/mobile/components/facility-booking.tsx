@@ -99,6 +99,8 @@ export function FacilityBooking({ facilities, selection, fixed, openMap, openLis
   // Many facilities: choose a sport first, then facilities are listed soonest free hour first.
   const [sport, setSport] = useState<string>()
   const [timeWindow, setTimeWindow] = useState<(typeof windows)[number]['key']>()
+  // An exact start hour inside the chosen part of the day, for students who know exactly when they are free.
+  const [exactHour, setExactHour] = useState<number>()
   const [onlyAvailable, setOnlyAvailable] = useState(false)
   useEffect(() => { if (alertFocusSlot) setOnlyAvailable(false) }, [alertFocusSlot])
   const { slots, now, facility, nextAvailable, days, currentDay, daySlots, selected, selectFacility, selectDay, selectSlot } = selection
@@ -119,7 +121,7 @@ export function FacilityBooking({ facilities, selection, fixed, openMap, openLis
   if (range) for (const slot of slots) {
     if (slot.booked || Date.parse(slot.starts_at) <= now || nextInWindow.has(slot.facility)) continue
     const hour = Number(hourOfDay.format(new Date(slot.starts_at)))
-    if (hour >= range.from && hour < range.to) nextInWindow.set(slot.facility, slot)
+    if (exactHour !== undefined ? hour === exactHour : hour >= range.from && hour < range.to) nextInWindow.set(slot.facility, slot)
   }
   const nextFor = (item: Facility) => range ? nextInWindow.get(item.id) : nextAvailable.get(item.id)
   const soonest = (item: Facility) => {
@@ -140,11 +142,23 @@ export function FacilityBooking({ facilities, selection, fixed, openMap, openLis
       {[undefined, ...windows].map(item => {
         const chosen = timeWindow === item?.key
         return <Pressable key={item?.key ?? 'any'} accessibilityRole="radio" aria-checked={chosen}
-          onPress={() => setTimeWindow(item?.key)}
+          onPress={() => { setTimeWindow(item?.key); setExactHour(undefined) }}
           style={({ pressed }) => [styles.sportChip, chosen && styles.sportChipActive, pressed && styles.pressed]}>
           {item && <Feather name={item.key === 'morning' ? 'sunrise' : item.key === 'afternoon' ? 'sun' : 'moon'} size={14}
             color={chosen ? color.surface : color.action} aria-hidden />}
           <Text style={[styles.sportChipText, chosen && styles.sportChipTextActive]}>{item?.label ?? 'En yakın'}</Text>
+        </Pressable>
+      })}
+    </ScrollView>}
+    {!fixed && range && <ScrollView horizontal showsHorizontalScrollIndicator={false}
+      accessibilityRole="radiogroup" accessibilityLabel="Başlangıç saati" contentContainerStyle={styles.sportRow} style={styles.sportScroll}>
+      {[undefined, ...Array.from({ length: Math.min(range.to, 23) - Math.max(range.from, 8) }, (_, index) => Math.max(range.from, 8) + index)].map(hour => {
+        const chosen = exactHour === hour
+        return <Pressable key={hour ?? 'any'} accessibilityRole="radio" aria-checked={chosen}
+          accessibilityLabel={hour === undefined ? `${range.label} boyunca` : `${String(hour).padStart(2, '0')}:00`}
+          onPress={() => setExactHour(hour)}
+          style={({ pressed }) => [styles.hourChip, chosen && styles.sportChipActive, pressed && styles.pressed]}>
+          <Text style={[styles.sportChipText, chosen && styles.sportChipTextActive]}>{hour === undefined ? 'Herhangi' : `${String(hour).padStart(2, '0')}:00`}</Text>
         </Pressable>
       })}
     </ScrollView>}
@@ -163,7 +177,7 @@ export function FacilityBooking({ facilities, selection, fixed, openMap, openLis
         </Pressable>
       })}
     </ScrollView>}
-    {!fixed && range && ranked.length === 0 && <Text style={styles.muted}>Bu aralıkta boş saat yok. Başka bir aralık ya da spor seç.</Text>}
+    {!fixed && range && ranked.length === 0 && <Text style={styles.muted}>Bu saatte boş tesis yok. Başka bir saat ya da spor seç.</Text>}
     {!fixed && facilities.length > 1 && ranked.length > 0 && <View style={styles.facilityPicker}>
       <View accessibilityRole="radiogroup" accessibilityLabel="Rezervasyon tesisi">
         {pickerFacilities.map(item => {
@@ -318,6 +332,7 @@ const styles = StyleSheet.create({
   sportScroll: { marginHorizontal: -16, flexGrow: 0 },
   sportRow: { gap: 8, paddingHorizontal: 16 },
   sportChip: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 20, borderWidth: 1, borderColor: color.line, backgroundColor: color.surface, userSelect: 'none' },
+  hourChip: { minHeight: 44, minWidth: 64, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: color.line, backgroundColor: color.surface, userSelect: 'none' },
   sportChipActive: { backgroundColor: color.action, borderColor: color.action },
   sportChipText: { color: color.ink, fontSize: 14, fontWeight: '700' },
   sportChipTextActive: { color: color.surface },

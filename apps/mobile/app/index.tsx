@@ -25,7 +25,7 @@ import { RefreshableScroll } from '../components/refreshable-scroll'
 import { ProfileEntry, StudentProfile } from '../components/student-profile'
 import { StudentSignIn } from '../components/student-sign-in'
 import { useTabKeyboard } from '../components/tab-keyboard'
-import { Button, Card } from '../components/student-controls'
+import { Button, Card, SectionTabs } from '../components/student-controls'
 import { ConfirmationDialog, UnsavedProfileDialog } from '../components/student-dialogs'
 import { StudentTabBar, type StudentTab } from '../components/student-tab-bar'
 import { useAccountOverlay } from '../components/use-account-overlay'
@@ -47,6 +47,8 @@ export default function StudentApp() {
   const requestedListing = Array.isArray(ilan) ? ilan[0] : ilan
   const { member, email, data, error, busy, authenticate, refresh, act, signOut, dismissError } = usePilot(client, createStudentRequestId, studentMessages)
   const [tab, setTab] = useState<StudentTab>('Keşfet')
+  // Benim holds the student's bookings and their wallet side by side.
+  const [mySection, setMySection] = useState<'Rezervasyonlar' | 'Cüzdan'>('Rezervasyonlar')
   // Booking happens in a sheet over the map, so the student never leaves the place they started from.
   // 'facility': opened from one facility; 'any': opened without one and shows the facility picker.
   const [bookingSheet, setBookingSheet] = useState<'facility' | 'any' | null>(null)
@@ -493,11 +495,14 @@ export default function StudentApp() {
               {tab === 'Benim' && <MySummary balance={data.balance}
                 matches={data.applications.filter(item => item.mine && (item.status === 'pending' || item.status === 'accepted')).length
                   + data.listings.filter(item => item.mine && item.status === 'open' && Date.parse(item.starts_at) > now).length}
-                openWallet={openWallet} openMatches={() => openNetwork('Maçlarım')} />}
+                openWallet={() => setMySection('Cüzdan')} openMatches={() => openNetwork('Maçlarım')} />}
               {/* Followed hours belong with the student's own things too; the same panel stays in Saat ayırt. */}
               {tab === 'Benim' && client && member && <SlotAlertPanel alerts={slotAlerts} client={client} member={member}
                 openSlot={id => void openSlotAlert(id)} />}
-              {tab === 'Benim' && <Reservations facilities={data.facilities} upcoming={upcoming} history={history} now={now}
+              {tab === 'Benim' && <SectionTabs items={['Rezervasyonlar', 'Cüzdan'] as const} selected={mySection}
+                onSelect={setMySection} label="Benim bölümleri" />}
+              {tab === 'Benim' && mySection === 'Cüzdan' && <Wallet data={data} openApplications={() => openNetwork('Maçlarım')} />}
+              {tab === 'Benim' && mySection === 'Rezervasyonlar' && <Reservations facilities={data.facilities} upcoming={upcoming} history={history} now={now}
                 busy={busy || !!confirmation} openFacilities={() => openBooking()}
                 openMap={openFacilityMap}
                 createListing={item => setComposer(item)}
